@@ -39,7 +39,8 @@ export class ReferentielComponent {
 	protected readonly tabs = [
 		{path: 'archetypes', labelKey: 'pages.referentiel.tabs.archetypes'},
 		{path: 'planning', labelKey: 'pages.referentiel.tabs.planning'},
-		{path: 'protocoles', labelKey: 'pages.referentiel.tabs.protocoles'}
+		{path: 'protocoles', labelKey: 'pages.referentiel.tabs.protocoles'},
+		{path: 'timeline', labelKey: 'pages.referentiel.tabs.timeline'}
 	] as const;
 
 	/** Segment de route actif (ex. "exercices"), dérivé de l'URL courante. */

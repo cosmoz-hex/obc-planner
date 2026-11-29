@@ -44,6 +44,10 @@ export const routes: Routes = [
 						path: 'protocoles',
 						loadComponent: () => import('./pages/referentiel/protocoles/protocoles.component').then(m => m.ProtocolesComponent),
 						data: {title: 'pages.referentiel.title'}
+					}, {
+						path: 'timeline',
+						loadComponent: () => import('./pages/referentiel/timeline/timeline.component').then(m => m.TimelineComponent),
+						data: {title: 'pages.referentiel.title'}
 					}
 				]
 			}

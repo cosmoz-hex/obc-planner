@@ -163,14 +163,14 @@ Série d'un exercice planifié. Côté « N » de la relation One-Many avec `pro
 ---
 
 #### `ref_timelines`
-Timelines de référence par archétype et durée de programme. Mappée par l'entité JPA `RefTimeline` (repository `RefTimelineRepository`) depuis la feature « Génération de programme » ; table autonome (aucune relation), consommée par le moteur de génération.
+Timelines de référence par archétype et durée de programme. Mappée par l'entité JPA `RefTimeline` (repository `RefTimelineRepository`) depuis la feature « Génération de programme » ; table autonome (aucune relation). Lue par le moteur de génération (`resolveTimeline`) **et** lue/écrite par l'application via l'écran Référentiel > Rythme global (`RefTimelineController`, CRUD : création, modification de la séquence, suppression). Aucune migration associée : contraintes existantes `uq_ref_timelines_1` (UNIQUE `archetype`, `weeks`, contrôlée aussi en amont par `existsByArchetypeAndWeeks` → 409), `chk_ref_timelines_1` (archétypes) et `chk_ref_timelines_2` (`weeks` IN 8, 12, 16).
 
 | Colonne | Type | Contrainte | Description |
 |---|---|---|---|
 | `ref_timeline_id` | `INTEGER` | PK | Identifiant auto-généré |
 | `archetype` | `VARCHAR(10)` | NOT NULL | Archétype de l'athlète : `MID`, `ROUGH`, `TECH`, `CYCLE`, `LEARN`, UNIQUE avec `weeks` |
 | `weeks` | `INTEGER` | NOT NULL | Durée du programme : `8`, `12`, `16` |
-| `timeline` | `VARCHAR(255)` | NOT NULL | Séquence de types de semaines : `F` (Volume), `T` (Tech), `S` (Strength), `A` (Peak), `D` (Deload), `PC` (Pré-Compétition) |
+| `timeline` | `VARCHAR(255)` | NOT NULL | Séquence de types de semaines : `F` (Volume), `T` (Tech), `S` (Strength), `A` (Peak), `D` (Deload), `PC` (Pré-Compétition). Format de stockage : types en majuscules séparés par `/`, sans espace (ex. `F/T/S/PC`), écrit par `RefTimelineMapper` et lu par le moteur ; le nombre d'éléments doit égaler `weeks` (contrôlé par le service, pas par la base) |
 
 ---
 
@@ -240,6 +240,9 @@ Tant que le moteur n'a pas évolué sur les points restants ci-dessus, les exerc
 - **Écart avec `product.md`** : la règle « une évaluation ayant déjà généré un plan n'est ni modifiable ni supprimable » n'est toujours **pas appliquée** (ni côté back, ni côté front) ; la réutilisation (b) rend l'écart plus visible.
 - **Wizard d'évaluation et synthèse recalculée** : le wizard d'évaluation recalcule la synthèse depuis les mesures. Une évaluation sans mesures (créée en (a)) rouverte dans ce wizard voit donc sa synthèse recalculée (comportement accepté).
 - Génération sans `eval_details` (a) : `preferJerkForComplex` retombe sur l'Épaulé ; en (b) l'arbitrage vient des mesures de l'évaluation, en (c) des mesures copiées à l'identique.
+
+### `ref_timelines` : COMMENT de la colonne `timeline` périmé
+Le `COMMENT ON COLUMN ref_timelines.timeline` posé par `V20260815_171100__init.sql` (« Séquence de types de semaines : VOLUME (F), TECH (T), STRENGTH (S), PEAK (A), DELOAD (D) ») ne mentionne pas `PC` (Pré-Compétition) ni le format `F/T/S/PC` (séparateur `/`), alors que `ProgrammeWeekType` et l'écran Rythme global acceptent `PC`. Aucune migration créée à ce stade ; correction du commentaire à planifier. Par ailleurs, la base n'impose pas que le nombre d'éléments de `timeline` égale `weeks` (contrôle applicatif uniquement) et la suppression d'un rythme n'est pas restreinte : sans rythme pour un couple archétype/durée, la génération de programme correspondante échoue.
 
 ### Génération de programme : couverture incomplète de la trame
 Le moteur de génération (`ProgrammeGenerationService`) construit l'arbre séance → exercice → série en mémoire puis le persiste en cascade. Il présente les limites suivantes, assumées dans le périmètre actuel :

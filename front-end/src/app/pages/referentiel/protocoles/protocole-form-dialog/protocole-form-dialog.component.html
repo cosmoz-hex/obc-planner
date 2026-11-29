@@ -1,4 +1,4 @@
-<wa-dialog [attr.open]="open() ? true : null"
+<wa-dialog class="[&::part(dialog)]:max-h-[90vh]" [attr.open]="open() ? true : null"
            [attr.label]="title() | translate"
            (wa-after-hide)="onDialogHide($event)"
            style="--width: 40vw;"
@@ -94,15 +94,15 @@
 				</wa-button>
 			</div>
 		</fieldset>
-
-		<div slot="footer" class="flex justify-end gap-1">
-			<wa-button appearance="plain" type="button" (click)="onClose()">
-				{{ 'common.actions.cancel' | translate }}
-			</wa-button>
-
-			<wa-button variant="brand" type="submit" [attr.disabled]="(protocoleForm().invalid() || submitting()) ? true : null" [loading]="submitting()">
-				{{ 'common.actions.save' | translate }}
-			</wa-button>
-		</div>
 	</form>
+
+	<div slot="footer" class="flex justify-end gap-1 pt-1">
+		<wa-button appearance="plain" type="button" (click)="onClose()">
+			{{ 'common.actions.cancel' | translate }}
+		</wa-button>
+
+		<wa-button variant="brand" type="button" (click)="onSubmit()" [attr.disabled]="(protocoleForm().invalid() || submitting()) ? true : null" [loading]="submitting()">
+			{{ 'common.actions.save' | translate }}
+		</wa-button>
+	</div>
 </wa-dialog>

@@ -1,0 +1,38 @@
+<wa-dialog class="[&::part(dialog)]:max-h-[90vh]" [attr.open]="open() ? true : null" [attr.label]="title() | translate" (wa-after-hide)="onDialogHide($event)">
+
+	<form class="flex flex-col gap-1" (submit)="$event.preventDefault(); onSubmit()">
+
+		<wa-select [formField]="timelineForm.archetype" [attr.label]="'timeline.fields.archetype' | translate">
+			@for (value of archetypes; track value) {
+			<wa-option [attr.value]="value">{{ 'archetypes.enums.archetype.' + value | translate }}</wa-option>
+			}
+		</wa-select>
+
+		<wa-select [formField]="timelineForm.weeks" [attr.label]="'timeline.fields.weeks' | translate"
+		           (change)="onWeeksChange($event)">
+			@for (value of weeksOptions; track value) {
+			<wa-option [attr.value]="value.toString()">{{ value }}</wa-option>
+			}
+		</wa-select>
+
+		@for (n of weekNumbers(); track n) {
+		<wa-select [formField]="timelineForm.weekTypes[n - 1]"
+		           [attr.label]="'timeline.form.week' | translate: {n: n}">
+			@for (value of weekTypeOptions; track value) {
+			<wa-option [attr.value]="value">{{ 'timeline.enums.weekType.' + value | translate }}</wa-option>
+			}
+		</wa-select>
+		}
+
+	</form>
+
+	<div slot="footer" class="flex justify-end gap-1 pt-1">
+		<wa-button appearance="plain" type="button" (click)="onClose()">
+			{{ 'common.actions.cancel' | translate }}
+		</wa-button>
+
+		<wa-button variant="brand" type="button" (click)="onSubmit()" [attr.disabled]="(timelineForm().invalid() || submitting()) ? true : null" [loading]="submitting()">
+			{{ 'common.actions.save' | translate }}
+		</wa-button>
+	</div>
+</wa-dialog>

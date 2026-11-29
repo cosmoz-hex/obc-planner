@@ -1,4 +1,4 @@
-<wa-dialog [attr.open]="open() ? true : null" [attr.label]="title() | translate" (wa-after-hide)="onDialogHide($event)">
+<wa-dialog class="[&::part(dialog)]:max-h-[90vh]" [attr.open]="open() ? true : null" [attr.label]="title() | translate" (wa-after-hide)="onDialogHide($event)">
 
 	<form class="flex flex-col gap-1" (submit)="$event.preventDefault(); onSubmit()">
 
@@ -27,15 +27,15 @@
 			<wa-option [attr.value]="value">{{ 'archetypes.enums.archetype.' + value | translate }}</wa-option>
 			}
 		</wa-select>
-
-		<div slot="footer" class="flex justify-end gap-1">
-			<wa-button appearance="plain" type="button" (click)="onClose()">
-				{{ 'common.actions.cancel' | translate }}
-			</wa-button>
-
-			<wa-button variant="brand" type="submit" [attr.disabled]="(archetypeForm().invalid() || submitting()) ? true : null" [loading]="submitting()">
-				{{ 'common.actions.save' | translate }}
-			</wa-button>
-		</div>
 	</form>
+
+	<div slot="footer" class="flex justify-end gap-1 pt-1">
+		<wa-button appearance="plain" type="button" (click)="onClose()">
+			{{ 'common.actions.cancel' | translate }}
+		</wa-button>
+
+		<wa-button variant="brand" type="button" (click)="onSubmit()" [attr.disabled]="(archetypeForm().invalid() || submitting()) ? true : null" [loading]="submitting()">
+			{{ 'common.actions.save' | translate }}
+		</wa-button>
+	</div>
 </wa-dialog>

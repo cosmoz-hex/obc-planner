@@ -906,11 +906,63 @@
       "tabs": {
         "archetypes": "Archétypes",
         "planning": "Planning",
-        "protocoles": "Protocoles"
+        "protocoles": "Protocoles",
+        "timeline": "Rythme global"
       },
       "archetypes": {
         "placeholder": "La gestion des archétypes sera disponible ici."
       }
+    }
+  },
+  "timeline": {
+    "title": "Rythme global",
+    "table": {
+      "caption": "Rythmes de référence"
+    },
+    "filters": {
+      "label": "Filtres des rythmes",
+      "archetype": "Archétype",
+      "weeks": "Nombre de semaines"
+    },
+    "fields": {
+      "archetype": "Archétype",
+      "weeks": "Nombre de semaines",
+      "timeline": "Rythme global",
+      "actions": "Actions"
+    },
+    "actions": {
+      "add": "Ajouter un rythme"
+    },
+    "form": {
+      "title": {
+        "create": "Ajouter un rythme",
+        "edit": "Modifier le rythme"
+      },
+      "week": "Semaine {{n}}",
+      "errors": {
+        "archetype": "Archétype obligatoire",
+        "weeks": "Nombre de semaines obligatoire",
+        "weekType": "Type de semaine obligatoire"
+      }
+    },
+    "enums": {
+      "weekType": {
+        "F": "Foncier (F)",
+        "T": "Technique (T)",
+        "S": "Surcharge (S)",
+        "A": "Affûtage (A)",
+        "D": "Deload (D)",
+        "PC": "Pré-compétition (PC)"
+      }
+    },
+    "delete": {
+      "title": "Supprimer le rythme",
+      "message": "Supprimer ce rythme empêchera de générer des programmes pour cet archétype et ce nombre de semaines tant qu'il n'est pas recréé."
+    },
+    "errors": {
+      "duplicate": "Un rythme existe déjà pour cet archétype et ce nombre de semaines.",
+      "save": "Enregistrement impossible.",
+      "delete": "Suppression impossible."
     }
   },
   "exercice": {

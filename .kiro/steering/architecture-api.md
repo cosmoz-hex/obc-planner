@@ -66,6 +66,20 @@ Préfixe de route : `/ref-exercices`.
 | `DELETE` | `/ref-exercices/{id}` | Suppression d'un exercice de référence et de toutes ses séries (cascade). Introuvable → 404 |
 | `DELETE` | `/ref-exercices/{id}/sets?archetype=` | Suppression des séries d'un archétype donné ; si l'exercice n'a plus aucune série, il est supprimé. Introuvable → 404 |
 
+### RefTimelineController
+
+Préfixe de route : `/ref-timelines`. Rythmes (timelines) de référence : séquence de types de semaine par archétype et nombre de semaines.
+
+| Méthode | Endpoint | Description |
+|---|---|---|
+| `GET` | `/ref-timelines` | Liste paginée, filtrée (`archetype`, `weeks`) et triée (champs triables `archetype`, `weeks` ; tri par défaut `archetype,weeks` croissants). `size=0` (ou absent) désactive la pagination |
+| `GET` | `/ref-timelines/{id}` | Consultation d'un rythme. Introuvable → 404 |
+| `POST` | `/ref-timelines` | Création (201). Body `RefTimelineRequest` : `{ archetype, weeks, weekTypes[] }` (tous `@NotNull`, `weekTypes` non vide). `weeks` ∉ {8,12,16} ou `weekTypes.size() != weeks` → 400 `VALIDATION_ERROR` ; couple (`archetype`, `weeks`) déjà existant → 409 `BUSINESS_RULE_VIOLATION` |
+| `PUT` | `/ref-timelines/{id}` | Modification de la séquence uniquement. Body `RefTimelineUpdateRequest` : `{ weekTypes[] }` (archétype et `weeks` immuables). `weekTypes.size() != weeks` du rythme → 400 ; introuvable → 404 |
+| `DELETE` | `/ref-timelines/{id}` | Suppression sans restriction (204). Introuvable → 404 |
+
+`RefTimelineResponse` : `{ refTimelineId, archetype, weeks, weekTypes[] }` (`weekTypes` : valeurs `ProgrammeWeekType` `F`/`T`/`S`/`A`/`D`/`PC`, un élément par semaine). Une valeur `timeline` illisible en base → 409 à la lecture.
+
 ### EvaluationController
 
 Préfixe de route : `/evaluations`.

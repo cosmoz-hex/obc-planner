@@ -906,11 +906,63 @@
       "tabs": {
         "archetypes": "Archetypes",
         "planning": "Planning",
-        "protocoles": "Protocols"
+        "protocoles": "Protocols",
+        "timeline": "Timeline"
       },
       "archetypes": {
         "placeholder": "Archetype management will be available here."
       }
+    }
+  },
+  "timeline": {
+    "title": "Timeline",
+    "table": {
+      "caption": "Reference timelines"
+    },
+    "filters": {
+      "label": "Timeline filters",
+      "archetype": "Archetype",
+      "weeks": "Number of weeks"
+    },
+    "fields": {
+      "archetype": "Archetype",
+      "weeks": "Number of weeks",
+      "timeline": "Timeline",
+      "actions": "Actions"
+    },
+    "actions": {
+      "add": "Add a timeline"
+    },
+    "form": {
+      "title": {
+        "create": "Add a timeline",
+        "edit": "Edit timeline"
+      },
+      "week": "Week {{n}}",
+      "errors": {
+        "archetype": "Archetype is required",
+        "weeks": "Number of weeks is required",
+        "weekType": "Week type is required"
+      }
+    },
+    "enums": {
+      "weekType": {
+        "F": "Base (F)",
+        "T": "Technical (T)",
+        "S": "Overload (S)",
+        "A": "Taper (A)",
+        "D": "Deload (D)",
+        "PC": "Pre-competition (PC)"
+      }
+    },
+    "delete": {
+      "title": "Delete timeline",
+      "message": "Deleting this timeline will prevent generating programmes for this archetype and number of weeks until it is recreated."
+    },
+    "errors": {
+      "duplicate": "A timeline already exists for this archetype and number of weeks.",
+      "save": "Unable to save.",
+      "delete": "Unable to delete."
     }
   },
   "exercice": {
