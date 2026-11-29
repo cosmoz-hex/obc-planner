@@ -16,7 +16,7 @@ Reçoit un plan technique (spec produite par l'analyste) ou des instructions de 
 ### 1. Préparation
 
 1. Comprendre le besoin. Si des éléments sont flous ou manquants, ne pas prendre d'initiative : demander.
-2. Utiliser `.kiro/skills/code-explorer` pour identifier l'existant et trouver des exemples.
+2. Utiliser `.kiro/skills/code-explorer` pour identifier l'existant et trouver des exemples. Le graphe (`python -m graphify query`, cf. `.kiro/steering/graphify-convention.md`) permet de repérer rapidement les implémentations de référence et les dépendants des classes à modifier.
 
 ### 2. Implémentation
 

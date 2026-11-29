@@ -33,8 +33,8 @@ ZONE SUSPECTÉE : <optionnel : écran, endpoint, table>
 ## Procédure
 
 1. **Reproduire** ou, à défaut, formuler l'hypothèse de reproduction la plus probable à partir du symptôme.
-2. **Localiser** la cause racine en traçant le flux (Controller → Service → Repository / Page → Service → API). Distinguer cause et symptôme.
-3. **Vérifier l'ampleur** : la même cause touche-t-elle d'autres endroits ? Ne corriger que ce qui relève du bug (pas de refactor opportuniste non demandé).
+2. **Localiser** la cause racine en traçant le flux (Controller → Service → Repository / Page → Service → API). Distinguer cause et symptôme. Utiliser `python -m graphify path/query` (cf. `.kiro/steering/graphify-convention.md`) pour tracer le flux plus vite que par lectures successives.
+3. **Vérifier l'ampleur** : la même cause touche-t-elle d'autres endroits ? Ne corriger que ce qui relève du bug (pas de refactor opportuniste non demandé). `python -m graphify explain "<symbole fautif>"` liste les autres appelants.
 4. **Corriger** de façon minimale et conforme aux conventions.
 5. **Prévenir la régression** : identifier le test qui aurait détecté le bug (à écrire via le skill de test approprié) et le signaler.
 6. **Vérifier** : compiler/builder la zone touchée (procédure Build de `feature-builder`). En cas de deux échecs consécutifs sur la même approche, changer de stratégie et expliquer pourquoi.

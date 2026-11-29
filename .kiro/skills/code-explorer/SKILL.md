@@ -40,7 +40,7 @@ Si le périmètre est absent ou ambigu, demander une précision avant d'analyser
 ## Procédure
 
 1. **Cadrer** : situer le périmètre via les références utiles (grep ciblé).
-2. **Localiser** : retrouver les fichiers concernés (controllers, services, repositories, entités, DTOs côté back ; pages, composants, services, models côté front ; scripts Flyway pour les tables).
+2. **Localiser** : retrouver les fichiers concernés (controllers, services, repositories, entités, DTOs côté back ; pages, composants, services, models côté front ; scripts Flyway pour les tables). Commencer par le graphe (`python -m graphify query/explain`, cf. `.kiro/steering/graphify-convention.md`) pour obtenir fichiers et relations en une requête, puis lire les fichiers clés. Si le graphe est indisponible ou périmé, utiliser `grep`/`glob`.
 3. **Tracer les flux** : reconstituer le chemin Controller → Service → Repository (back) et Page → Composant → Service HTTP → API (front). Identifier les DTOs et entités mobilisés.
 4. **Relever l'état des données** : colonnes, contraintes, index et relations réellement présents dans les migrations, à confronter à `architecture-db.md`.
 5. **Détecter les écarts** : signaler les divergences entre le code réel, `architecture.md` et `*-convention.md` (documentation obsolète, conventions non respectées).

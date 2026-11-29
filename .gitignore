@@ -2,3 +2,5 @@
 
 # Specs de feature (non versionnÃ©es) â€” README.md conservÃ©
 .kiro/specs/*/
+# Graphify (graphe de connaissances généré localement)
+graphify-out/

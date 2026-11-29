@@ -25,7 +25,7 @@ import {ProgrammeService} from '../../../services/programme.service';
 import {ProgrammeCellDialogComponent} from '../programme-cell-dialog/programme-cell-dialog.component';
 import {DataGridComponent} from '../../../components/data-grid/data-grid.component';
 import {CellClickEvent, ColumnDef} from '../../../models/data-grid.model';
-import {gridRowsOf, ProgrammeGridCell, ProgrammeGridRow, trainingNumbersOf} from '../programme-grid.util';
+import {EditCellEvent, gridRowsOf, ProgrammeGridCell, ProgrammeGridRow, trainingNumbersOf} from '../programme-grid.util';
 
 // Composants WebAwesome utilisés (enregistrement ciblé).
 import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
@@ -41,14 +41,6 @@ export interface WeekOption {
   readonly weekNumber: number;
   readonly startDate: string;
   readonly endDate: string;
-}
-
-/** Payload émis au clic sur une cellule (consommé par la popup d'édition). */
-export interface EditCellEvent {
-  readonly weekNumber: number;
-  readonly trainingNumber: number;
-  readonly exerciceOrder: number;
-  readonly exercices: readonly ProgrammeExercice[];
 }
 
 /**

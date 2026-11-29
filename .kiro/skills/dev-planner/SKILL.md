@@ -35,7 +35,7 @@ CONTRAINTES           : <optionnel : techniques, délai, périmètre>
 
 ## Procédure
 
-1. **Ancrer dans l'architecture** : localiser dans les fichiers `architecture*.md` utiles et le code les zones impactées (couches back, modules front, tables).
+1. **Ancrer dans l'architecture** : localiser dans les fichiers `architecture*.md` utiles et le code les zones impactées (couches back, modules front, tables). Pour chiffrer les impacts, interroger le graphe (`python -m graphify query/explain`, cf. `.kiro/steering/graphify-convention.md`) afin de lister les dépendants des classes à modifier ; sans shell, lire la section ciblée de `graphify-out/GRAPH_REPORT.md`.
 2. **Identifier les impacts par couche** :
    - Base de données : nouvelles tables/colonnes/contraintes → script Flyway (montée + rollback), respect du nommage.
    - Backend : entités, repositories, services (interface + impl), DTOs `*Request`/`*Response`, controllers, sécurité.

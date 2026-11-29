@@ -29,7 +29,7 @@ INTENTION   : <optionnel : besoin/ticket à l'origine du changement>
 1. **Récupérer le diff** : ex. `git diff <base>...<cible>`, `git diff --stat`, `git log <base>..<cible>` (lecture seule, aucune opération destructive ni push).
 2. **Classer les fichiers modifiés** par couche : migration Flyway / backend (controllers, services, repositories, entités, DTOs) / frontend (pages, composants, services, models, i18n) / config / docs / tests.
 3. **Résumer l'intention** apparente du changement et la confronter à l'intention déclarée.
-4. **Repérer les zones sensibles** : sécurité (auth, JWT, requêtes SQL), performance (boucles, requêtes, gros volumes), données (migrations), accessibilité (templates), contrats d'API.
+4. **Repérer les zones sensibles** : sécurité (auth, JWT, requêtes SQL), performance (boucles, requêtes, gros volumes), données (migrations), accessibilité (templates), contrats d'API. Pour chaque classe/composant modifié, mesurer ses dépendants avec `python -m graphify explain "<Nom>"` (cf. `.kiro/steering/graphify-convention.md`) et lister ceux qui ne figurent pas dans le diff : ce sont les régressions potentielles à contrôler.
 5. **Orienter la revue** : indiquer quels axes de `code-review` déclencher (sécurité, performance, non-régression, accessibilité, normes) et sur quels fichiers en priorité.
 
 ## Livrables

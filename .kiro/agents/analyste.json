@@ -15,6 +15,7 @@
   "resources": [
     "file://.kiro/steering/product.md",
     "file://.kiro/steering/architecture.md",
+    "file://.kiro/steering/graphify-convention.md",
     "file://docs/**/*",
     "file://README.md",
     "skill://.kiro/skills/need-analyzer/SKILL.md",

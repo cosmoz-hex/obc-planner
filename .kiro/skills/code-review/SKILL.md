@@ -69,6 +69,8 @@ Dans les deux modes, les commentaires de revue sont **retournés directement dan
 
 ### 3. Analyser le code selon les axes suivants
 
+> **Impact hors diff** : pour les classes/méthodes dont la signature ou le comportement change, vérifier leurs dépendants avec `python -m graphify explain "<Nom>"` (cf. `.kiro/steering/graphify-convention.md`) ; un dépendant non modifié et non couvert est un risque de non-régression à remonter.
+
 #### 📏 Respect des normes du projet
 
 > Ne lire que les conventions des axes réellement déclenchés par le diff, par lecture ciblée (grep) dans `.kiro/steering`.

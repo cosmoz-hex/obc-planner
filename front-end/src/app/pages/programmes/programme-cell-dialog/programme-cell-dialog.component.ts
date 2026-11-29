@@ -15,7 +15,7 @@ import {WaInputControlDirective} from '../../../directives/wa-forms/wa-input-con
 import {WaNumberInputControlDirective} from '../../../directives/wa-forms/wa-number-input-control.directive';
 import {WaFieldErrorDirective} from '../../../directives/wa-forms/wa-field-error.directive';
 import {CellExercice, CellSeries, ProgrammeCellUpdateRequest} from '../../../models/programme.model';
-import {EditCellEvent} from '../programme-detail-dialog/programme-detail-dialog.component';
+import {EditCellEvent} from '../programme-grid.util';
 
 // Composants WebAwesome utilisés (enregistrement ciblé).
 import '@awesome.me/webawesome/dist/components/dialog/dialog.js';

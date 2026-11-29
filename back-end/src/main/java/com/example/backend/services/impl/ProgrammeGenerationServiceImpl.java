@@ -10,6 +10,7 @@ import com.example.backend.repositories.RefTimelineRepository;
 import com.example.backend.services.apis.ProgrammeGenerationService;
 import com.example.backend.utils.MusculationQueueBuilder;
 import com.example.backend.utils.ProgrammeChargeCalculator;
+import com.example.backend.utils.RenfoResolver;
 import com.example.backend.utils.WeekPercentCalculator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -62,6 +63,7 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
     private final WeekPercentCalculator weekPercentCalculator;
     private final ProgrammeChargeCalculator chargeCalculator;
     private final MusculationQueueBuilder musculationQueueBuilder;
+    private final RenfoResolver renfoResolver;
 
     @Override
     // Aucune annotation @Transactional : la génération ne persiste rien (lecture
@@ -93,12 +95,8 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
         // Goals composés {mouvement}_{objectif technique} dérivés de l'évaluation ; liste
         // vide si l'objectif technique du mouvement est absent. Appelées UNE SEULE FOIS
         // (hors boucle des semaines) : la rotation hebdomadaire se fait ensuite par index.
-        RefGoal goalRenfoSN = composeRenfoGoal("SN", eval.getSnatch());
-        RefGoal goalRenfoCL = composeRenfoGoal("CL", eval.getClean());
-        RefGoal goalRenfoJK = composeRenfoGoal("JK", eval.getJerk());
-        List<RefExercice> renfoSN = findRenfoExercices(goalRenfoSN);
-        List<RefExercice> renfoCL = findRenfoExercices(goalRenfoCL);
-        List<RefExercice> renfoJK = findRenfoExercices(goalRenfoJK);
+        RenfoResolver.RenfoQueues renfoQueues =
+                renfoResolver.buildQueues(eval.getSnatch(), eval.getClean(), eval.getJerk());
 
         // --- ÉTAPE 5 : objectifs de musculation (RG9), calculés une seule fois ---
         List<RefGoal> musculationGoals = musculationQueueBuilder.bitmaskToGoals(eval.getMusculation());
@@ -138,7 +136,7 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
             for (RefPlanning row : planning) {
                 resolveCase(week, trainings, row, weekTypeRef, bp, finalGoals, archetype, counters,
                         weekNumber, goalSN, goalCL, goalJK, goalSQ, goalPL, musculationGroups,
-                        renfoSN, renfoCL, renfoJK, exerciceCache, preferJerkForComplex);
+                        renfoQueues, exerciceCache, preferJerkForComplex);
             }
         }
         return programme;
@@ -153,7 +151,7 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
                              Map<ExerciceType, Integer> counters, int weekNumber,
                              RefGoal goalSN, RefGoal goalCL, RefGoal goalJK, RefGoal goalSQ, RefGoal goalPL,
                              Deque<List<RefExercice>> musculationGroups,
-                             List<RefExercice> renfoSN, List<RefExercice> renfoCL, List<RefExercice> renfoJK,
+                             RenfoResolver.RenfoQueues renfoQueues,
                              Map<ExerciceCacheKey, List<RefExercice>> cache, boolean preferJerkForComplex) {
         ExerciceType type = row.getExerciceType();
         switch (type) {
@@ -167,7 +165,7 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
                     counters, goalCL, goalJK, cache, preferJerkForComplex);
             case MS -> resolveMusculation(week, trainings, row, archetype, musculationGroups);
             case RF -> resolveRenfo(week, trainings, row, weekNumber, basePercent, finalGoals, archetype,
-                    counters, renfoSN, renfoCL, renfoJK);
+                    counters, renfoQueues);
             case PC -> addFixedLabel(week, trainings, row, LABEL_PLYO_CARDIO);
             default -> addPlaceholder(week, trainings, row, toDefineLabel(type));
         }
@@ -250,12 +248,12 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
     /**
      * Case Renfo spécifique (RG5 / RG6) : émet <b>un seul</b> exercice de renfo (pas
      * d'alternatives « ou », contrairement à {@link #resolveMusculation}), choisi par
-     * <b>rotation hebdomadaire</b> dans la file du mouvement associé à la case.
+     * <b>rotation hebdomadaire</b> ({@link RenfoResolver#select}) dans la file du mouvement associé à la case.
      *
      * <p>Les 3 cases RF d'une semaine sont associées, dans leur ordre d'apparition, aux
      * mouvements Arraché / Épaulé / Jeté via le rang ordinal
-     * {@code increment(counters, RF)} (1 → {@code renfoSN}, 2 → {@code renfoCL},
-     * 3 → {@code renfoJK}) ; un rang au-delà de 3 (RG7 non tenue) retombe en « à définir »
+     * {@code increment(counters, RF)} (1 → {@code snatch}, 2 → {@code clean},
+     * 3 → {@code jerk}) ; un rang au-delà de 3 (RG7 non tenue) retombe en « à définir »
      * (robustesse). Le {@code counters} étant réinitialisé à chaque semaine, le rang
      * repart de 1.</p>
      *
@@ -269,20 +267,14 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
     private void resolveRenfo(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings, RefPlanning row,
                               int weekNumber, int basePercent, Map<RefReference, Double> finalGoals,
                               Archetype archetype, Map<ExerciceType, Integer> counters,
-                              List<RefExercice> renfoSN, List<RefExercice> renfoCL, List<RefExercice> renfoJK) {
+                              RenfoResolver.RenfoQueues renfoQueues) {
         int rfRank = increment(counters, ExerciceType.RF);
-        List<RefExercice> list = switch (rfRank) {
-            case 1 -> renfoSN;
-            case 2 -> renfoCL;
-            case 3 -> renfoJK;
-            default -> List.of();
-        };
-        if (list.isEmpty()) {
+        Optional<RefExercice> selected = renfoResolver.select(renfoQueues, rfRank, weekNumber);
+        if (selected.isEmpty()) {
             addPlaceholder(week, trainings, row, toDefineLabel(ExerciceType.RF));
             return;
         }
-        int idx = (weekNumber - 1) % list.size();
-        emitExercice(week, trainings, row, list.get(idx), basePercent, finalGoals, archetype);
+        emitExercice(week, trainings, row, selected.get(), basePercent, finalGoals, archetype);
     }
 
     /**
@@ -642,31 +634,6 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
      */
     private RefGoal techniqueGoal(String value) {
         return value == null || value.isBlank() ? null : RefGoal.valueOf(value);
-    }
-
-    /**
-     * Compose le {@code goal} de renfo spécifique {@code {mouvement}_{objectif technique}}
-     * (RG2) : {@code null} si l'objectif technique de l'évaluation est absent, sinon la
-     * valeur d'enum {@code RefGoal} correspondante (ex. {@code SN} + {@code EXT} →
-     * {@link RefGoal#SN_EXT}). L'objectif technique provient de l'évaluation
-     * ({@code EXT}/{@code CATCH}/{@code PATH}) et l'enum est étendu (US3) → {@code valueOf}
-     * sûr.
-     */
-    private RefGoal composeRenfoGoal(String movementPrefix, String evalTechnique) {
-        return evalTechnique == null || evalTechnique.isBlank()
-                ? null
-                : RefGoal.valueOf(movementPrefix + "_" + evalTechnique);
-    }
-
-    /**
-     * File rotative de renfo (RG6) : exercices {@code RF} du goal composé, triés par
-     * {@code refExerciceId}, séries chargées via {@code @EntityGraph}. Liste vide (non
-     * nulle) si le goal est {@code null} (objectif technique absent).
-     */
-    private List<RefExercice> findRenfoExercices(RefGoal goal) {
-        return goal == null
-                ? List.of()
-                : refExerciceRepository.findByExerciceTypeAndGoalOrderByRefExerciceIdAsc(ExerciceType.RF, goal);
     }
 
     /**

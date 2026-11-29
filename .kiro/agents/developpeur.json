@@ -13,6 +13,7 @@
   "resources": [
     "file://.kiro/steering/learning.md",
     "file://.kiro/steering/architecture.md",
+    "file://.kiro/steering/graphify-convention.md",
     "file://README.md",
     "skill://.kiro/skills/feature-builder/SKILL.md",
     "skill://.kiro/skills/api-builder/SKILL.md",

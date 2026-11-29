@@ -63,3 +63,11 @@ export function gridRowsOf(week: ProgrammeWeek): readonly ProgrammeGridRow[] {
 		})
 	} satisfies ProgrammeGridRow));
 }
+
+/** Payload émis au clic sur une cellule (consommé par la popup d'édition). */
+export interface EditCellEvent {
+  readonly weekNumber: number;
+  readonly trainingNumber: number;
+  readonly exerciceOrder: number;
+  readonly exercices: readonly ProgrammeExercice[];
+}
