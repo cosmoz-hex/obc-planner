@@ -4,12 +4,12 @@ import {
 	computed,
 	CUSTOM_ELEMENTS_SCHEMA,
 	effect,
-	ElementRef,
 	inject,
 	signal,
 	TemplateRef,
 	viewChild
 } from '@angular/core';
+import {NotificationService} from '../../../services/notification.service';
 import {form, FormField} from '@angular/forms/signals';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {DataGridComponent} from '../../../components/data-grid/data-grid.component';
@@ -40,8 +40,6 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tag/tag.js';
 import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
-import '@awesome.me/webawesome/dist/components/toast/toast.js';
-import type WaToast from '@awesome.me/webawesome/dist/components/toast/toast.js';
 
 /** Mode d'ouverture de la modale de protocole (raccordée au Lot 6). */
 export type ProtocoleFormMode = 'create' | 'edit';
@@ -192,7 +190,7 @@ export class ProtocolesComponent {
 	protected readonly rowToDelete = signal<ProtocoleRow | null>(null);
 
 	// --- Toast d'erreur transitoire (learning.md 2026-10-17) ---
-	private readonly errorToast = viewChild<ElementRef<WaToast>>('errorToast');
+	private readonly notifications = inject(NotificationService);
 
 	// Templates de cellule déclarés dans le HTML de la page.
 	private readonly movementTpl = viewChild<TemplateRef<{ $implicit: ProtocoleRow }>>('movementCell');
@@ -350,6 +348,6 @@ export class ProtocolesComponent {
 
 	/** Affiche une notification d'erreur transitoire (wa-toast, variant danger). */
 	private showError(key: string): void {
-		this.errorToast()?.nativeElement.create(this.t(key), {variant: 'danger', icon: 'triangle-exclamation'});
+		this.notifications.error(this.t(key));
 	}
 }

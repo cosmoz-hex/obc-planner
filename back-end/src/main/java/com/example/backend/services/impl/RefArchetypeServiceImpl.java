@@ -12,9 +12,9 @@ import com.example.backend.exception.BusinessRuleException;
 import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.repositories.RefArchetypeRepository;
 import com.example.backend.services.apis.RefArchetypeService;
+import com.example.backend.services.support.PageableSanitizer;
 import com.example.backend.services.mapper.RefArchetypeMapper;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -31,10 +31,8 @@ public class RefArchetypeServiceImpl implements RefArchetypeService {
      */
     private static final Set<String> SORTABLE_FIELDS = Set.of("archetype", "strengthSpeed", "technique", "endurance");
 
-    /**
-     * Taille de page maximale autorisée (protection contre les requêtes trop larges).
-     */
-    private static final int MAX_PAGE_SIZE = 100;
+    /** Tri par défaut : archétype, force/vitesse, technique puis endurance. */
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.ASC, "archetype", "strengthSpeed", "technique", "endurance");
 
     private final RefArchetypeRepository refArchetypeRepository;
     private final RefArchetypeMapper refArchetypeMapper;
@@ -48,7 +46,9 @@ public class RefArchetypeServiceImpl implements RefArchetypeService {
             Endurance endurance,
             Pageable pageable
     ) {
-        return PageResponse.from(refArchetypeRepository.findAllFiltered(archetype, strengthSpeed, technique, endurance, sanitizeSort(pageable)));
+        return PageResponse.from(refArchetypeRepository.findAllFiltered(
+                archetype, strengthSpeed, technique, endurance,
+                PageableSanitizer.sanitize(pageable, SORTABLE_FIELDS, DEFAULT_SORT)));
     }
 
     @Override
@@ -101,26 +101,5 @@ public class RefArchetypeServiceImpl implements RefArchetypeService {
         if (duplicate) {
             throw new BusinessRuleException("Cette combinaison de profils est déjà associée à un archétype.");
         }
-    }
-
-    /**
-     * Nettoie le {@link Pageable} : borne la taille de page et ne conserve que les
-     * tris sur des champs autorisés (sinon tri par défaut par archétype).
-     *
-     * <p>Un {@link Pageable} non paginé (déclenché par {@code size=0} côté API) est
-     * conservé tel quel — tous les résultats sont retournés — avec un tri assaini.</p>
-     */
-    private Pageable sanitizeSort(Pageable pageable) {
-        Sort sanitized = Sort.by(pageable.getSort().stream()
-                .filter(order -> SORTABLE_FIELDS.contains(order.getProperty()))
-                .toList());
-        if (sanitized.isUnsorted()) {
-            sanitized = Sort.by(Sort.Direction.ASC, "archetype", "strengthSpeed", "technique", "endurance");
-        }
-        if (pageable.isUnpaged()) {
-            return Pageable.unpaged(sanitized);
-        }
-        int size = Math.clamp(pageable.getPageSize(), 1, MAX_PAGE_SIZE);
-        return PageRequest.of(pageable.getPageNumber(), size, sanitized);
     }
 }

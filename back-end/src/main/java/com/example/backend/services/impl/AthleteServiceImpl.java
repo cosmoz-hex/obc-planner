@@ -11,10 +11,10 @@ import com.example.backend.exception.BusinessRuleException;
 import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.repositories.AthleteRepository;
 import com.example.backend.services.apis.AthleteService;
+import com.example.backend.services.support.PageableSanitizer;
 import com.example.backend.services.mapper.AthleteMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -30,8 +30,8 @@ public class AthleteServiceImpl implements AthleteService {
     private static final Set<String> SORTABLE_FIELDS =
             Set.of("firstName", "lastName", "sexe", "ageCategorie", "weightCategorie", "compLevel");
 
-    /** Taille de page maximale autorisée (protection contre les requêtes trop larges). */
-    private static final int MAX_PAGE_SIZE = 100;
+    /** Tri par défaut : nom puis prénom croissants. */
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.ASC, "lastName", "firstName");
 
     private final AthleteRepository athleteRepository;
     private final AthleteMapper athleteMapper;
@@ -39,7 +39,8 @@ public class AthleteServiceImpl implements AthleteService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<AthleteResponse> findAll(Sexe sexe, AgeCategorie ageCategorie, Pageable pageable) {
-        Page<AthleteResponse> page = athleteRepository.findAllFiltered(sexe, ageCategorie, sanitizeSort(pageable));
+        Page<AthleteResponse> page = athleteRepository.findAllFiltered(
+                sexe, ageCategorie, PageableSanitizer.sanitize(pageable, SORTABLE_FIELDS, DEFAULT_SORT));
         return PageResponse.from(page);
     }
 
@@ -88,27 +89,5 @@ public class AthleteServiceImpl implements AthleteService {
             throw new BusinessRuleException(
                     "Catégorie de poids invalide pour le sexe sélectionné.");
         }
-    }
-
-    /**
-     * Nettoie le {@link Pageable} : borne la taille de page et ne conserve que les
-     * tris sur des champs autorisés (sinon tri par défaut par nom).
-     *
-     * <p>Un {@link Pageable} non paginé (déclenché par {@code size=0} côté API)
-     * est conservé tel quel — tous les résultats sont retournés — avec un tri
-     * assaini.</p>
-     */
-    private Pageable sanitizeSort(Pageable pageable) {
-        Sort sanitized = Sort.by(pageable.getSort().stream()
-                .filter(order -> SORTABLE_FIELDS.contains(order.getProperty()))
-                .toList());
-        if (sanitized.isUnsorted()) {
-            sanitized = Sort.by(Sort.Direction.ASC, "lastName", "firstName");
-        }
-        if (pageable.isUnpaged()) {
-            return Pageable.unpaged(sanitized);
-        }
-        int size = Math.clamp(pageable.getPageSize(), 1, MAX_PAGE_SIZE);
-        return PageRequest.of(pageable.getPageNumber(), size, sanitized);
     }
 }

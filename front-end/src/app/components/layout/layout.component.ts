@@ -1,4 +1,4 @@
-import {Component, CUSTOM_ELEMENTS_SCHEMA, effect, inject, signal} from '@angular/core';
+import {Component, CUSTOM_ELEMENTS_SCHEMA, DestroyRef, effect, ElementRef, inject, signal, viewChild} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import {Title} from '@angular/platform-browser';
@@ -6,12 +6,15 @@ import {TranslateService, TranslatePipe} from '@ngx-translate/core';
 import {filter, map, startWith} from 'rxjs';
 import {FR, GB} from 'country-flag-icons/string/3x2';
 import {SanitizeHtmlPipe} from '../../pipes/sanitize-html.pipe';
+import {NotificationService} from '../../services/notification.service';
+import type WaToast from '@awesome.me/webawesome/dist/components/toast/toast.js';
 
 // Composants WebAwesome utilisés par ce shell (enregistrement ciblé).
 import '@awesome.me/webawesome/dist/components/page/page.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/select/select.js';
 import '@awesome.me/webawesome/dist/components/option/option.js';
+import '@awesome.me/webawesome/dist/components/toast/toast.js';
 
 /**
  * Shell principal minimal : <wa-page> avec une navigation latérale pour le
@@ -45,6 +48,10 @@ export class LayoutComponent {
   private readonly router = inject(Router);
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly titleService = inject(Title);
+  private readonly notifications = inject(NotificationService);
+
+  /** Hôte unique des notifications transitoires (wa-toast, affiché dans le top layer, au-dessus des modales). */
+  private readonly toastHost = viewChild<ElementRef<WaToast>>('toastHost');
 
   /**
    * Clé i18n du titre de l'écran courant, lue dans `data.title` de la route
@@ -60,6 +67,10 @@ export class LayoutComponent {
   );
 
   constructor() {
+    // Attache l'hôte <wa-toast> au service de notifications.
+    effect(() => this.notifications.attach(this.toastHost()?.nativeElement ?? null));
+    inject(DestroyRef).onDestroy(() => this.notifications.attach(null));
+
     // Synchronise le titre de l'onglet du navigateur avec l'écran courant.
     effect(() => {
       const key = this.currentTitleKey();

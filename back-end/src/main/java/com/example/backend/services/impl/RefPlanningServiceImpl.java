@@ -7,9 +7,9 @@ import com.example.backend.entities.RefPlanning;
 import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.repositories.RefPlanningRepository;
 import com.example.backend.services.apis.RefPlanningService;
+import com.example.backend.services.support.PageableSanitizer;
 import com.example.backend.services.mapper.RefPlanningMapper;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -27,10 +27,8 @@ public class RefPlanningServiceImpl implements RefPlanningService {
     private static final Set<String> SORTABLE_FIELDS =
             Set.of("weeksNumbers", "trainingOrder", "exerciceOrder", "exerciceType");
 
-    /**
-     * Taille de page maximale autorisée (protection contre les requêtes trop larges).
-     */
-    private static final int MAX_PAGE_SIZE = 100;
+    /** Tri par défaut : semaines, ordre de séance puis ordre d'exercice. */
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.ASC, "weeksNumbers", "trainingOrder", "exerciceOrder");
 
     private final RefPlanningRepository refPlanningRepository;
     private final RefPlanningMapper refPlanningMapper;
@@ -38,7 +36,9 @@ public class RefPlanningServiceImpl implements RefPlanningService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<RefPlanningResponse> findAll(Integer weeksNumbers, Integer trainingOrder, Pageable pageable) {
-        return PageResponse.from(refPlanningRepository.findAllFiltered(weeksNumbers, trainingOrder, sanitizeSort(pageable)));
+        return PageResponse.from(refPlanningRepository.findAllFiltered(
+                weeksNumbers, trainingOrder,
+                PageableSanitizer.sanitize(pageable, SORTABLE_FIELDS, DEFAULT_SORT)));
     }
 
     @Override
@@ -73,27 +73,5 @@ public class RefPlanningServiceImpl implements RefPlanningService {
         return refPlanningRepository.findById(refPlanningId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Ligne de planning introuvable : " + refPlanningId));
-    }
-
-    /**
-     * Nettoie le {@link Pageable} : borne la taille de page et ne conserve que les
-     * tris sur des champs autorisés (sinon tri par défaut : format hebdomadaire,
-     * puis numéro de séance, puis numéro d'exercice).
-     *
-     * <p>Un {@link Pageable} non paginé (déclenché par {@code size=0} côté API) est
-     * conservé tel quel — tous les résultats sont retournés — avec un tri assaini.</p>
-     */
-    private Pageable sanitizeSort(Pageable pageable) {
-        Sort sanitized = Sort.by(pageable.getSort().stream()
-                .filter(order -> SORTABLE_FIELDS.contains(order.getProperty()))
-                .toList());
-        if (sanitized.isUnsorted()) {
-            sanitized = Sort.by(Sort.Direction.ASC, "weeksNumbers", "trainingOrder", "exerciceOrder");
-        }
-        if (pageable.isUnpaged()) {
-            return Pageable.unpaged(sanitized);
-        }
-        int size = Math.clamp(pageable.getPageSize(), 1, MAX_PAGE_SIZE);
-        return PageRequest.of(pageable.getPageNumber(), size, sanitized);
     }
 }

@@ -8,6 +8,7 @@ import com.example.backend.repositories.RefExerciceRepository;
 import com.example.backend.repositories.RefPlanningRepository;
 import com.example.backend.repositories.RefTimelineRepository;
 import com.example.backend.services.apis.ProgrammeGenerationService;
+import com.example.backend.services.generation.*;
 import com.example.backend.utils.MusculationQueueBuilder;
 import com.example.backend.utils.ProgrammeChargeCalculator;
 import com.example.backend.utils.RenfoResolver;
@@ -19,6 +20,9 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.stream.Collectors;
+
+import static com.example.backend.services.generation.GenerationLabels.*;
 
 /**
  * Implémentation du moteur de génération de programme (RG1..RG12).
@@ -28,15 +32,19 @@ import java.util.*;
  * des cases par type d'exercice).</p>
  *
  * <p>Les 6 cibles finales (SN, CJ, FS, BS, SP, CP) sont des entiers saisis
- * à la création (ou relus depuis {@code programmes}) et utilisés tels quels.
- * L'objectif de semaine stocké dans {@code programme_weeks} vaut
+ * à la création (ou relus depuis {@code programmes}) et utilisés tels quels
+ * ({@link FinalGoals}). L'objectif de semaine stocké dans {@code programme_weeks} vaut
  * {@code cible × base_percent / 100} avec un <b>arrondi unique</b>. La base des
  * charges d'un set est cette même valeur <b>non arrondie</b> (le
  * {@code base_percent} y est déjà intégré).</p>
  *
- * <p>Performance : la trame {@code ref_plannings} est chargée une fois, et les
- * exercices de référence sont mis en cache local ({@code Map}) pour éviter le
- * N+1 sur les semaines.</p>
+ * <p>Les valeurs fixes d'une génération sont portées par {@link GenerationContext},
+ * l'état d'une semaine par {@link WeekContext}. La case Épaulé-Jeté est déléguée à
+ * {@link CleanJerkEmitter}.</p>
+ *
+ * <p>Performance : la trame {@code ref_plannings} est chargée une fois, les exercices
+ * de référence sont mis en cache local ({@link ExerciceCache}) pour éviter le N+1 sur les
+ * semaines, et les groupes de musculation sont lus en une seule requête.</p>
  */
 @Service
 @Log4j2
@@ -46,16 +54,12 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
     private static final String TIMELINE_SEPARATOR = "/";
 
     /**
-     * Libellés fixes (sans catalogue) et marqueurs « à définir ».
+     * Mouvements simples (un seul mouvement, compteur d'ordre dédié) : type → libellé « à définir ».
      */
-    private static final String LABEL_RENFO = "Renfo spécifique";
-    private static final String LABEL_PLYO_CARDIO = "Pliométrie / Cardio";
-    private static final String SUFFIX_TO_DEFINE = " (à définir)";
-    private static final String LABEL_SNATCH = "Arraché";
-    private static final String LABEL_CLEAN_JERK = "Épaulé-Jeté";
-    private static final String LABEL_SQUAT = "Squat";
-    private static final String LABEL_PULL = "Tirage";
-    private static final String LABEL_MUSCULATION = "Musculation";
+    private static final Map<ExerciceType, String> SIMPLE_MOVEMENT_LABELS = Map.of(
+            ExerciceType.SN, SNATCH,
+            ExerciceType.SQ, SQUAT,
+            ExerciceType.PL, PULL);
 
     private final RefTimelineRepository refTimelineRepository;
     private final RefPlanningRepository refPlanningRepository;
@@ -64,6 +68,8 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
     private final ProgrammeChargeCalculator chargeCalculator;
     private final MusculationQueueBuilder musculationQueueBuilder;
     private final RenfoResolver renfoResolver;
+    private final CleanJerkEmitter cleanJerkEmitter;
+    private final SeriesFactory seriesFactory;
 
     @Override
     // Aucune annotation @Transactional : la génération ne persiste rien (lecture
@@ -82,21 +88,13 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
         int[] basePercent = computeBasePercents(weeks);
 
         // --- ÉTAPE 3 : cibles finales par mouvement (RG3), entières (saisies ou relues) ---
-        Map<RefReference, Double> finalGoals = finalGoalsOf(request);
-
-        // --- ÉTAPE 4 : mapping des objectifs depuis l'évaluation (RG5) ---
-        RefGoal goalSN = techniqueGoal(eval.getSnatch());
-        RefGoal goalCL = techniqueGoal(eval.getClean());
-        RefGoal goalJK = techniqueGoal(eval.getJerk());
-        RefGoal goalSQ = strengthSpeedGoal(eval.getSquat());
-        RefGoal goalPL = strengthSpeedGoal(eval.getPull());
+        FinalGoals finalGoals = FinalGoals.of(request);
 
         // --- ÉTAPE 4bis : files rotatives de renfo spécifique (RG6), une par mouvement ---
         // Goals composés {mouvement}_{objectif technique} dérivés de l'évaluation ; liste
         // vide si l'objectif technique du mouvement est absent. Appelées UNE SEULE FOIS
         // (hors boucle des semaines) : la rotation hebdomadaire se fait ensuite par index.
-        RenfoResolver.RenfoQueues renfoQueues =
-                renfoResolver.buildQueues(eval.getSnatch(), eval.getClean(), eval.getJerk());
+        RenfoResolver.RenfoQueues renfoQueues = renfoResolver.buildQueues(eval.getSnatch(), eval.getClean(), eval.getJerk());
 
         // --- ÉTAPE 5 : objectifs de musculation (RG9), calculés une seule fois ---
         List<RefGoal> musculationGoals = musculationQueueBuilder.bitmaskToGoals(eval.getMusculation());
@@ -107,10 +105,17 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
         // rotatif est partagé pour toute la génération (pas de reset inter-semaines).
         Deque<List<RefExercice>> musculationGroups = buildMusculationGroups(musculationGoals);
 
-        // Trame de séances chargée une fois ; cache local des exercices de référence.
+        // --- ÉTAPE 4 : mapping des objectifs depuis l'évaluation (RG5) ---
+        GenerationContext context = new GenerationContext(
+                finalGoals, archetype,
+                techniqueGoal(eval.getSnatch()), techniqueGoal(eval.getClean()), techniqueGoal(eval.getJerk()),
+                strengthSpeedGoal(eval.getSquat()), strengthSpeedGoal(eval.getPull()),
+                renfoQueues, musculationGroups, new ExerciceCache(refExerciceRepository),
+                preferJerkForComplex);
+
+        // Trame de séances chargée une fois.
         List<RefPlanning> planning =
                 refPlanningRepository.findByWeeksNumbersOrderByTrainingOrderAscExerciceOrderAsc(frequency);
-        Map<ExerciceCacheKey, List<RefExercice>> exerciceCache = new HashMap<>();
 
         Programme programme = buildProgramme(request, weeks);
 
@@ -121,22 +126,17 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
 
             ProgrammeWeek week = buildWeek(programme, weekNumber, weekType, bp, finalGoals);
 
-            // Séances de la semaine, indexées par numéro de séance (créées à la demande).
-            Map<Integer, ProgrammeTraining> trainings = new HashMap<>();
-
             if (weekType == ProgrammeWeekType.PC) {
                 // Semaine de pré-compétition : toutes les cases « à définir ».
-                planning.forEach(row -> addPlaceholder(week, trainings, row, toDefineLabel(row.getExerciceType())));
+                WeekContext pcWeek = new WeekContext(context, week, weekNumber, bp, null);
+                planning.forEach(row -> pcWeek.addPlaceholder(row, toDefineLabel(row.getExerciceType())));
                 continue;
             }
 
-            WeekTypeRef weekTypeRef = WeekTypeRef.valueOf(weekType.name());
-            Map<ExerciceType, Integer> counters = new HashMap<>();
-
+            WeekContext weekContext = new WeekContext(context, week, weekNumber, bp,
+                    WeekTypeRef.valueOf(weekType.name()));
             for (RefPlanning row : planning) {
-                resolveCase(week, trainings, row, weekTypeRef, bp, finalGoals, archetype, counters,
-                        weekNumber, goalSN, goalCL, goalJK, goalSQ, goalPL, musculationGroups,
-                        renfoQueues, exerciceCache, preferJerkForComplex);
+                resolveCase(weekContext, row);
             }
         }
         return programme;
@@ -145,80 +145,39 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
     /**
      * Résout une case du planning selon le type d'exercice attendu.
      */
-    private void resolveCase(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings, RefPlanning row,
-                             WeekTypeRef weekTypeRef, int basePercent,
-                             Map<RefReference, Double> finalGoals, Archetype archetype,
-                             Map<ExerciceType, Integer> counters, int weekNumber,
-                             RefGoal goalSN, RefGoal goalCL, RefGoal goalJK, RefGoal goalSQ, RefGoal goalPL,
-                             Deque<List<RefExercice>> musculationGroups,
-                             RenfoResolver.RenfoQueues renfoQueues,
-                             Map<ExerciceCacheKey, List<RefExercice>> cache, boolean preferJerkForComplex) {
+    private void resolveCase(WeekContext wc, RefPlanning row) {
         ExerciceType type = row.getExerciceType();
+        String simpleLabel = SIMPLE_MOVEMENT_LABELS.get(type);
+        if (simpleLabel != null) {
+            resolveSimple(wc, row, type, simpleLabel);
+            return;
+        }
         switch (type) {
-            case SN -> resolveSimple(week, trainings, row, weekTypeRef, basePercent, finalGoals, archetype,
-                    counters, ExerciceType.SN, goalSN, LABEL_SNATCH, cache);
-            case SQ -> resolveSimple(week, trainings, row, weekTypeRef, basePercent, finalGoals, archetype,
-                    counters, ExerciceType.SQ, goalSQ, LABEL_SQUAT, cache);
-            case PL -> resolveSimple(week, trainings, row, weekTypeRef, basePercent, finalGoals, archetype,
-                    counters, ExerciceType.PL, goalPL, LABEL_PULL, cache);
-            case CJ -> resolveCleanJerk(week, trainings, row, weekTypeRef, basePercent, finalGoals, archetype,
-                    counters, goalCL, goalJK, cache, preferJerkForComplex);
-            case MS -> resolveMusculation(week, trainings, row, archetype, musculationGroups);
-            case RF -> resolveRenfo(week, trainings, row, weekNumber, basePercent, finalGoals, archetype,
-                    counters, renfoQueues);
-            case PC -> addFixedLabel(week, trainings, row, LABEL_PLYO_CARDIO);
-            default -> addPlaceholder(week, trainings, row, toDefineLabel(type));
+            case CJ -> cleanJerkEmitter.resolveCleanJerk(wc, row);
+            case MS -> resolveMusculation(wc, row);
+            case RF -> resolveRenfo(wc, row);
+            case PC -> wc.addPlaceholder(row, PLYO_CARDIO);
+            default -> wc.addPlaceholder(row, toDefineLabel(type));
         }
     }
 
     /**
      * Cases Arraché / Squat / Tirage : un seul mouvement, compteur d'ordre dédié.
      */
-    private void resolveSimple(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings, RefPlanning row,
-                               WeekTypeRef weekTypeRef, int basePercent,
-                               Map<RefReference, Double> finalGoals, Archetype archetype,
-                               Map<ExerciceType, Integer> counters, ExerciceType type, RefGoal goal,
-                               String movementLabel, Map<ExerciceCacheKey, List<RefExercice>> cache) {
-        int order = increment(counters, type);
+    private void resolveSimple(WeekContext wc, RefPlanning row, ExerciceType type, String movementLabel) {
+        GenerationContext ctx = wc.generation();
+        int order = wc.increment(type);
+        RefGoal goal = ctx.simpleGoal(type);
         if (goal == null) {
-            addPlaceholder(week, trainings, row, movementLabel + SUFFIX_TO_DEFINE);
+            wc.addPlaceholder(row, movementLabel + SUFFIX_TO_DEFINE);
             return;
         }
-        List<RefExercice> exercices = findExercices(cache, type, weekTypeRef, goal, order);
+        List<RefExercice> exercices = ctx.exerciceCache().find(type, wc.weekTypeRef(), goal, order);
         if (exercices.isEmpty()) {
-            addPlaceholder(week, trainings, row, movementLabel + SUFFIX_TO_DEFINE);
+            wc.addPlaceholder(row, movementLabel + SUFFIX_TO_DEFINE);
             return;
         }
-        exercices.forEach(ex -> emitExercice(week, trainings, row, ex, basePercent, finalGoals, archetype));
-    }
-
-    /**
-     * Case Épaulé-Jeté (RG8) : appariement des mouvements CL et JK par index.
-     *
-     * @param preferJerkForComplex arbitrage des séries « complex » transmis à
-     *                             {@link #emitCombined} (true → Jeté, false → Épaulé)
-     */
-    private void resolveCleanJerk(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings, RefPlanning row,
-                                  WeekTypeRef weekTypeRef, int basePercent,
-                                  Map<RefReference, Double> finalGoals, Archetype archetype,
-                                  Map<ExerciceType, Integer> counters, RefGoal goalCL, RefGoal goalJK,
-                                  Map<ExerciceCacheKey, List<RefExercice>> cache, boolean preferJerkForComplex) {
-        int order = increment(counters, ExerciceType.CJ);
-        if (goalCL == null || goalJK == null) {
-            addPlaceholder(week, trainings, row, LABEL_CLEAN_JERK + SUFFIX_TO_DEFINE);
-            return;
-        }
-        List<RefExercice> cleans = findExercices(cache, ExerciceType.CL, weekTypeRef, goalCL, order);
-        List<RefExercice> jerks = findExercices(cache, ExerciceType.JK, weekTypeRef, goalJK, order);
-        if (cleans.isEmpty() || jerks.isEmpty()) {
-            addPlaceholder(week, trainings, row, LABEL_CLEAN_JERK + SUFFIX_TO_DEFINE);
-            return;
-        }
-        int pairs = Math.min(cleans.size(), jerks.size());
-        for (int i = 0; i < pairs; i++) {
-            emitCombined(week, trainings, row, cleans.get(i), jerks.get(i), basePercent, finalGoals, archetype,
-                    preferJerkForComplex);
-        }
+        exercices.forEach(ex -> emitExercice(wc, row, ex, true));
     }
 
     /**
@@ -232,17 +191,17 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
      * {@code exerciceOrder} que la case → affichage « ex. 1 ou ex. 2 ». File vide
      * (aucune orientation n'a d'exercice MS/F) → case « à définir ».
      */
-    private void resolveMusculation(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings, RefPlanning row,
-                                    Archetype archetype, Deque<List<RefExercice>> musculationGroups) {
+    private void resolveMusculation(WeekContext wc, RefPlanning row) {
+        Deque<List<RefExercice>> musculationGroups = wc.generation().musculationGroups();
         if (musculationGroups.isEmpty()) {
-            addPlaceholder(week, trainings, row, LABEL_MUSCULATION + SUFFIX_TO_DEFINE);
+            wc.addPlaceholder(row, MUSCULATION + SUFFIX_TO_DEFINE);
             return;
         }
         // Rotation : pioche le groupe en tête et le replace en fin de file (curseur global).
         List<RefExercice> group = musculationGroups.poll();
         musculationGroups.offer(group);
-        // Chaque exercice du groupe = une alternative « ou », volume sans charge (finalGoals null).
-        group.forEach(exercice -> emitExercice(week, trainings, row, exercice, 0, null, archetype));
+        // Chaque exercice du groupe = une alternative « ou », volume sans charge.
+        group.forEach(exercice -> emitExercice(wc, row, exercice, false));
     }
 
     /**
@@ -251,10 +210,9 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
      * <b>rotation hebdomadaire</b> ({@link RenfoResolver#select}) dans la file du mouvement associé à la case.
      *
      * <p>Les 3 cases RF d'une semaine sont associées, dans leur ordre d'apparition, aux
-     * mouvements Arraché / Épaulé / Jeté via le rang ordinal
-     * {@code increment(counters, RF)} (1 → {@code snatch}, 2 → {@code clean},
-     * 3 → {@code jerk}) ; un rang au-delà de 3 (RG7 non tenue) retombe en « à définir »
-     * (robustesse). Le {@code counters} étant réinitialisé à chaque semaine, le rang
+     * mouvements Arraché / Épaulé / Jeté via le rang ordinal du compteur RF (1 → {@code snatch},
+     * 2 → {@code clean}, 3 → {@code jerk}) ; un rang au-delà de 3 (RG7 non tenue) retombe en
+     * « à définir » (robustesse). Les compteurs étant réinitialisés à chaque semaine, le rang
      * repart de 1.</p>
      *
      * <p>Chaque mouvement a sa file et son curseur indépendants : l'exercice courant est
@@ -264,56 +222,54 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
      * charges sont calculées par {@link #emitExercice} (référence {@code SN}/{@code CJ}
      * + pourcentage), comme les autres mouvements chargés.</p>
      */
-    private void resolveRenfo(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings, RefPlanning row,
-                              int weekNumber, int basePercent, Map<RefReference, Double> finalGoals,
-                              Archetype archetype, Map<ExerciceType, Integer> counters,
-                              RenfoResolver.RenfoQueues renfoQueues) {
-        int rfRank = increment(counters, ExerciceType.RF);
-        Optional<RefExercice> selected = renfoResolver.select(renfoQueues, rfRank, weekNumber);
+    private void resolveRenfo(WeekContext wc, RefPlanning row) {
+        int rfRank = wc.increment(ExerciceType.RF);
+        Optional<RefExercice> selected =
+                renfoResolver.select(wc.generation().renfoQueues(), rfRank, wc.weekNumber());
         if (selected.isEmpty()) {
-            addPlaceholder(week, trainings, row, toDefineLabel(ExerciceType.RF));
+            wc.addPlaceholder(row, toDefineLabel(ExerciceType.RF));
             return;
         }
-        emitExercice(week, trainings, row, selected.get(), basePercent, finalGoals, archetype);
+        emitExercice(wc, row, selected.get(), true);
     }
 
     /**
      * Construit la file rotative GLOBALE de groupes de musculation (RG9 / RG5),
-     * <b>une seule fois</b> avant la génération des semaines. Un <b>groupe</b> =
-     * l'ensemble des exercices de référence {@code MS}/{@link WeekTypeRef#F} d'une
-     * orientation ({@code goal}) à un même {@code trainingOrder} (= alternatives « au
-     * choix »). La musculation n'étant peuplée qu'en semaine {@code F}, le filtre de
-     * type de semaine est constant.
+     * <b>une seule fois</b> avant la génération des semaines, avec une seule requête pour
+     * tous les objectifs. Un <b>groupe</b> = l'ensemble des exercices de référence
+     * {@code MS}/{@link WeekTypeRef#F} d'une orientation ({@code goal}) à un même
+     * {@code trainingOrder} (= alternatives « au choix »). La musculation n'étant peuplée
+     * qu'en semaine {@code F}, le filtre de type de semaine est constant.
      *
      * <p>La file entrelace les groupes par {@code trainingOrder} croissant puis par
      * {@code goal} (ordre de {@code musculationGoals}) : pour chaque
      * {@code trainingOrder} présent (toutes orientations confondues), on ajoute le
      * groupe de chaque goal qui en possède un (un goal absent à ce cran est sauté).
      * Les exercices d'un groupe sont triés par identifiant croissant pour un ordre
-     * déterministe. File vide si aucune orientation n'a d'exercice MS/F.</p>
+     * déterministe. File vide si aucune orientation n'a d'exercice MS/F (ou si la liste
+     * d'objectifs est vide : aucune requête).</p>
      */
     private Deque<List<RefExercice>> buildMusculationGroups(List<RefGoal> musculationGoals) {
-        // Pour chaque goal : groupes indexés par trainingOrder, exercices triés par id.
-        Map<RefGoal, Map<Integer, List<RefExercice>>> groupsByGoal = new LinkedHashMap<>();
-        Set<Integer> trainingOrders = new TreeSet<>();
-        for (RefGoal goal : musculationGoals) {
-            List<RefExercice> exercices = refExerciceRepository
-                    .findByExerciceTypeAndWeekTypeAndGoalOrderByTrainingOrderAsc(
-                            ExerciceType.MS, WeekTypeRef.F, goal);
-            Map<Integer, List<RefExercice>> byOrder = new TreeMap<>();
-            for (RefExercice exercice : exercices) {
-                byOrder.computeIfAbsent(exercice.getTrainingOrder(), order -> new ArrayList<>()).add(exercice);
-            }
-            byOrder.values().forEach(group ->
-                    group.sort(Comparator.comparing(RefExercice::getRefExerciceId)));
-            groupsByGoal.put(goal, byOrder);
-            trainingOrders.addAll(byOrder.keySet());
-        }
-        // Entrelacement : trainingOrder croissant, puis goals dans l'ordre.
         Deque<List<RefExercice>> queue = new ArrayDeque<>();
+        if (musculationGoals.isEmpty()) {
+            return queue;
+        }
+        // Pour chaque goal : groupes indexés par trainingOrder, exercices triés par id.
+        Map<RefGoal, Map<Integer, List<RefExercice>>> groupsByGoal = refExerciceRepository
+                .findByExerciceTypeAndWeekTypeAndGoalInOrderByTrainingOrderAsc(
+                        ExerciceType.MS, WeekTypeRef.F, musculationGoals)
+                .stream()
+                .collect(Collectors.groupingBy(RefExercice::getGoal,
+                        Collectors.groupingBy(RefExercice::getTrainingOrder)));
+        Set<Integer> trainingOrders = new TreeSet<>();
+        groupsByGoal.values().forEach(byOrder -> {
+            byOrder.values().forEach(group -> group.sort(Comparator.comparing(RefExercice::getRefExerciceId)));
+            trainingOrders.addAll(byOrder.keySet());
+        });
+        // Entrelacement : trainingOrder croissant, puis goals dans l'ordre.
         for (Integer trainingOrder : trainingOrders) {
             for (RefGoal goal : musculationGoals) {
-                List<RefExercice> group = groupsByGoal.get(goal).get(trainingOrder);
+                List<RefExercice> group = groupsByGoal.getOrDefault(goal, Map.of()).get(trainingOrder);
                 if (group != null) {
                     queue.offer(group);
                 }
@@ -325,242 +281,24 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
     /**
      * Émet <b>un</b> {@link ProgrammeExercice} (rattaché à la séance de la case,
      * positionné par {@code exerciceOrder}) et <b>une</b> {@link ProgrammeSeries}
-     * par série de l'exercice (RG11) pour l'archétype de l'évaluation. Calcule les
-     * charges de chaque série si une référence et un poids sont présents et que la
-     * charge est demandée ({@code finalGoals} non null).
+     * par série de l'exercice (RG11) pour l'archétype de l'évaluation.
+     *
+     * @param withCharge calcule les charges de chaque série (si référence et poids sont
+     *                   présents) ; {@code false} pour un volume sans charge (musculation)
      */
-    private void emitExercice(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings, RefPlanning row,
-                              RefExercice exercice, int basePercent,
-                              Map<RefReference, Double> finalGoals, Archetype archetype) {
-        ProgrammeExercice programmeExercice = addExercice(week, trainings, row, exercice.getExerciceName());
-        List<RefExerciceSet> sets = setsForArchetype(exercice, archetype);
-        for (RefExerciceSet set : sets) {
-            ProgrammeSeries series = baseSeries(programmeExercice);
+    private void emitExercice(WeekContext wc, RefPlanning row, RefExercice exercice, boolean withCharge) {
+        GenerationContext ctx = wc.generation();
+        ProgrammeExercice programmeExercice = wc.addExercice(row, exercice.getExerciceName());
+        for (RefExerciceSet set : seriesFactory.setsForArchetype(exercice, ctx.archetype())) {
+            ProgrammeSeries series = seriesFactory.newSeries(programmeExercice);
             series.setSetNumber(set.getSetNumber());
             series.setRepNumber(set.getRepNumber());
-            applyCharge(series, finalGoals, exercice.getReference(), set.getWeight(), basePercent);
-            programmeExercice.getProgrammeSeries().add(series);
-        }
-    }
-
-    /**
-     * Émet un exercice Épaulé-Jeté (RG8 révisé). Le type de l'exercice est déterminé
-     * par ses séries (homogènes en pratique) :
-     *
-     * <ul>
-     *   <li><b>Exercice « complex »</b> — séries sans {@code rep_number} ({@code set_number}
-     *       seul, détecté via {@link #isComplexSet(RefExerciceSet)} sur la première série
-     *       CL) : au lieu du combiné, on n'émet qu'<b>un seul</b> mouvement, le <b>point
-     *       faible</b> de l'athlète — le Jeté (JK) si {@code preferJerkForComplex}
-     *       (athlète plus fort à l'épaulé), sinon l'Épaulé (CL). Le <b>nom</b> de
-     *       l'exercice est celui du seul mouvement retenu (pas « {Épaulé} + {Jeté} »), et
-     *       chaque série est émise par {@link #emitComplexSeries} (un mouvement, pas de
-     *       label combiné). La charge utilise le poids de la série du mouvement retenu
-     *       (référence CJ pour les deux).</li>
-     *   <li><b>Exercice normal</b> — séries avec {@code rep_number} : comportement inchangé.
-     *       Nom composé {@code "{Épaulé} + {Jeté}"}, une {@link ProgrammeSeries} combinée
-     *       par série CL (label {@link #combinedRepLabel(String, String)}, charge sur la
-     *       série CL), appariée par index à la série JK correspondante.</li>
-     * </ul>
-     *
-     * <p>Le CJ peut être <b>multi-séries</b>, comme l'Arraché. Les séries CL et JK sont
-     * normalement identiques en base ; si leurs nombres diffèrent, l'Épaulé fait foi :
-     * une série est émise par série CL ; la série JK absente ({@code i >= jerkSets.size()})
-     * est traitée comme nulle.</p>
-     *
-     * @param preferJerkForComplex arbitrage d'un exercice complex : {@code true} → Jeté,
-     *                             {@code false} → Épaulé
-     */
-    private void emitCombined(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings, RefPlanning row,
-                              RefExercice clean, RefExercice jerk,
-                              int basePercent, Map<RefReference, Double> finalGoals, Archetype archetype,
-                              boolean preferJerkForComplex) {
-        List<RefExerciceSet> cleanSets = setsForArchetype(clean, archetype);
-        List<RefExerciceSet> jerkSets = setsForArchetype(jerk, archetype);
-        if (cleanSets.isEmpty() || jerkSets.isEmpty()) {
-            addPlaceholder(week, trainings, row, LABEL_CLEAN_JERK + SUFFIX_TO_DEFINE);
-            return;
-        }
-        // Un exercice « complex » (séries sans rep_number) devient un mouvement unique :
-        // son nom est celui du seul mouvement retenu (point faible), pas le combiné.
-        // Un exercice normal (séries avec rep_number) garde le nom composé « Épaulé + Jeté ».
-        boolean useJerk = preferJerkForComplex && !jerkSets.isEmpty();
-        String exerciceName = isComplexSet(cleanSets.get(0))
-                ? (useJerk ? jerk.getExerciceName() : clean.getExerciceName())
-                : clean.getExerciceName() + " + " + jerk.getExerciceName();
-        ProgrammeExercice programmeExercice = addExercice(week, trainings, row, exerciceName);
-        for (int i = 0; i < cleanSets.size(); i++) {
-            RefExerciceSet cleanSet = cleanSets.get(i);
-            RefExerciceSet jerkSet = i < jerkSets.size() ? jerkSets.get(i) : null;
-
-            if (isComplexSet(cleanSet)) {
-                // Série combinée « complex » : un seul mouvement (point faible privilégié).
-                emitComplexSeries(programmeExercice, cleanSet, jerkSet, clean, jerk,
-                        basePercent, finalGoals, preferJerkForComplex);
-                continue;
+            if (withCharge) {
+                seriesFactory.applyCharge(series, ctx.finalGoals(), exercice.getReference(),
+                        set.getWeight(), wc.basePercent());
             }
-
-            // Série normale : combiné CL + JK (label combiné, charge sur la série CL).
-            String repsCL = cleanSet.getRepNumber();
-            String repsJK = jerkSet == null ? null : jerkSet.getRepNumber();
-
-            ProgrammeSeries series = baseSeries(programmeExercice);
-            series.setSetNumber(cleanSet.getSetNumber());
-            series.setRepNumber(combinedRepLabel(repsCL, repsJK));
-            // Charge sur la série de l'Épaulé courante, référence Épaulé-Jeté (CJ).
-            applyCharge(series, finalGoals, clean.getReference(), cleanSet.getWeight(), basePercent);
             programmeExercice.getProgrammeSeries().add(series);
         }
-    }
-
-    /**
-     * Détecte une série <b>combinée « complex »</b> de l'Épaulé-Jeté : {@code set_number}
-     * renseigné (non null) et {@code rep_number} NULL. Dans ce cas, un seul mouvement
-     * (CL ou JK) doit être émis au lieu du combiné.
-     */
-    private boolean isComplexSet(RefExerciceSet cleanSet) {
-        return cleanSet.getSetNumber() != null && cleanSet.getRepNumber() == null;
-    }
-
-    /**
-     * Émet une <b>unique</b> série pour un couple « complex » : le Jeté (JK) si
-     * {@code preferJerkForComplex} et que la série JK existe, sinon l'Épaulé (CL).
-     * Le {@code rep_number} d'une série complex est NULL par définition (aucun label
-     * combiné). La charge s'appuie sur le poids de la série retenue (référence CJ pour
-     * CL comme pour JK).
-     */
-    private void emitComplexSeries(ProgrammeExercice programmeExercice, RefExerciceSet cleanSet,
-                                   RefExerciceSet jerkSet, RefExercice clean, RefExercice jerk,
-                                   int basePercent, Map<RefReference, Double> finalGoals,
-                                   boolean preferJerkForComplex) {
-        boolean useJerk = preferJerkForComplex && jerkSet != null;
-        RefExerciceSet chosenSet = useJerk ? jerkSet : cleanSet;
-        RefExercice chosenExercice = useJerk ? jerk : clean;
-
-        ProgrammeSeries series = baseSeries(programmeExercice);
-        series.setSetNumber(chosenSet.getSetNumber());
-        series.setRepNumber(chosenSet.getRepNumber());
-        applyCharge(series, finalGoals, chosenExercice.getReference(), chosenSet.getWeight(), basePercent);
-        programmeExercice.getProgrammeSeries().add(series);
-    }
-
-    /**
-     * Label de répétitions d'une série combinée (RG8), désormais porté par
-     * {@code repNumber}.
-     *
-     * <ul>
-     *   <li>CL et JK nuls → {@code null} (aucun label).</li>
-     *   <li>reps égales (cas nominal) → {@code "n (1 + 1) ou (n + n)"} (n séries de
-     *       « 1 épaulé + 1 jeté », ou n épaulés puis n jetés, même volume).</li>
-     *   <li>sinon → {@code "(repsCL + repsJK)"}, chaque reps absent remplacé par
-     *       une chaîne vide.</li>
-     * </ul>
-     */
-    private String combinedRepLabel(String repsCL, String repsJK) {
-        if (repsCL == null && repsJK == null) {
-            return null;
-        }
-        if (repsCL != null && repsCL.equals(repsJK)) {
-            return repsCL + " (1 + 1) ou (" + repsCL + " + " + repsCL + ")";
-        }
-        return "(" + nullToEmpty(repsCL) + " + " + nullToEmpty(repsJK) + ")";
-    }
-
-    /**
-     * Remplace une valeur nulle par une chaîne vide (label combiné).
-     */
-    private String nullToEmpty(String value) {
-        return value == null ? "" : value;
-    }
-
-    /**
-     * Applique les charges min/max d'une série si référence + poids présents et charge demandée.
-     */
-    private void applyCharge(ProgrammeSeries series, Map<RefReference, Double> finalGoals,
-                             RefReference reference, BigDecimal weight, int basePercent) {
-        if (finalGoals == null || reference == null || weight == null) {
-            return;
-        }
-        Double finalGoal = finalGoals.get(reference);
-        if (finalGoal == null) {
-            return;
-        }
-        double weekBase = chargeCalculator.weekBase(finalGoal, basePercent);
-        series.setMinWeight(chargeCalculator.minWeight(weekBase, weight));
-        series.setMaxWeight(chargeCalculator.maxWeight(weekBase, weight));
-    }
-
-    /**
-     * Ajoute une case « à définir » : un exercice libellé fixe, sans série.
-     */
-    private void addPlaceholder(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings, RefPlanning row,
-                                String label) {
-        addExercice(week, trainings, row, label);
-    }
-
-    /**
-     * Ajoute une case à libellé fixe (RF / PC) : un exercice libellé fixe, sans série.
-     */
-    private void addFixedLabel(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings, RefPlanning row,
-                               String label) {
-        addExercice(week, trainings, row, label);
-    }
-
-    /**
-     * Crée un {@link ProgrammeExercice} (nom + {@code exerciceOrder} de la case)
-     * rattaché à la séance de la case (récupérée ou créée via {@link #training}),
-     * et le retourne pour y accrocher ses séries.
-     */
-    private ProgrammeExercice addExercice(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings,
-                                          RefPlanning row, String name) {
-        ProgrammeTraining training = training(week, trainings, row.getTrainingOrder());
-        ProgrammeExercice exercice = new ProgrammeExercice();
-        exercice.setProgrammeTraining(training);
-        exercice.setExerciceOrder(row.getExerciceOrder());
-        exercice.setExerciceName(name);
-        training.getProgrammeExercices().add(exercice);
-        return exercice;
-    }
-
-    /**
-     * Récupère ou crée la {@link ProgrammeTraining} (séance) d'un
-     * {@code trainingNumber} donné dans une semaine (map locale par semaine). La
-     * séance créée est rattachée à la semaine et porte son {@code trainingNumber}.
-     */
-    private ProgrammeTraining training(ProgrammeWeek week, Map<Integer, ProgrammeTraining> trainings,
-                                       Integer trainingNumber) {
-        return trainings.computeIfAbsent(trainingNumber, number -> {
-            ProgrammeTraining training = new ProgrammeTraining();
-            training.setProgrammeWeek(week);
-            training.setTrainingNumber(number);
-            week.getProgrammeTrainings().add(training);
-            return training;
-        });
-    }
-
-    /**
-     * Crée une {@link ProgrammeSeries} rattachée à un exercice (valeurs à compléter).
-     */
-    private ProgrammeSeries baseSeries(ProgrammeExercice exercice) {
-        ProgrammeSeries series = new ProgrammeSeries();
-        series.setProgrammeExercice(exercice);
-        return series;
-    }
-
-    /**
-     * Cibles finales (kg) des 6 mouvements de référence, lues telles quelles dans la requête.
-     * Aucun calcul ni valeur de repli : les valeurs sont validées en amont (création) ou
-     * relues de {@code programmes} (actualisation).
-     */
-    private Map<RefReference, Double> finalGoalsOf(ProgrammeGenerationRequest request) {
-        Map<RefReference, Double> goals = new EnumMap<>(RefReference.class);
-        goals.put(RefReference.SN, request.snatchGoal().doubleValue());
-        goals.put(RefReference.CJ, request.cjGoal().doubleValue());
-        goals.put(RefReference.BS, request.backSquatGoal().doubleValue());
-        goals.put(RefReference.FS, request.frontSquatGoal().doubleValue());
-        goals.put(RefReference.SP, request.snatchPullGoal().doubleValue());
-        goals.put(RefReference.CP, request.cjPullGoal().doubleValue());
-        return goals;
     }
 
     private Programme buildProgramme(ProgrammeGenerationRequest request, int weeks) {
@@ -581,7 +319,7 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
     }
 
     private ProgrammeWeek buildWeek(Programme programme, int weekNumber, ProgrammeWeekType weekType,
-                                    int basePercent, Map<RefReference, Double> finalGoals) {
+                                    int basePercent, FinalGoals finalGoals) {
         ProgrammeWeek week = new ProgrammeWeek();
         week.setProgramme(programme);
         week.setWeekNumber(weekNumber);
@@ -590,12 +328,7 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
         week.setEndDate(weekStart.plusDays(6));
         week.setWeekType(weekType);
         week.setBasePercent(BigDecimal.valueOf(basePercent));
-        week.setSnatchGoal(chargeCalculator.weekGoal(finalGoals.get(RefReference.SN), basePercent));
-        week.setCjGoal(chargeCalculator.weekGoal(finalGoals.get(RefReference.CJ), basePercent));
-        week.setBackSquatGoal(chargeCalculator.weekGoal(finalGoals.get(RefReference.BS), basePercent));
-        week.setFrontSquatGoal(chargeCalculator.weekGoal(finalGoals.get(RefReference.FS), basePercent));
-        week.setSnatchPullGoal(chargeCalculator.weekGoal(finalGoals.get(RefReference.SP), basePercent));
-        week.setCjPullGoal(chargeCalculator.weekGoal(finalGoals.get(RefReference.CP), basePercent));
+        finalGoals.applyWeekGoals(week, chargeCalculator, basePercent);
         programme.getProgrammeWeeks().add(week);
         return week;
     }
@@ -654,48 +387,14 @@ public class ProgrammeGenerationServiceImpl implements ProgrammeGenerationServic
      */
     private String toDefineLabel(ExerciceType type) {
         String movement = switch (type) {
-            case SN -> LABEL_SNATCH;
-            case CJ, CL, JK -> LABEL_CLEAN_JERK;
-            case SQ -> LABEL_SQUAT;
-            case PL -> LABEL_PULL;
-            case RF -> LABEL_RENFO;
-            case PC -> LABEL_PLYO_CARDIO;
-            case MS -> LABEL_MUSCULATION;
+            case SN -> SNATCH;
+            case CJ, CL, JK -> CLEAN_JERK;
+            case SQ -> SQUAT;
+            case PL -> PULL;
+            case RF -> RENFO;
+            case PC -> PLYO_CARDIO;
+            case MS -> MUSCULATION;
         };
         return movement + SUFFIX_TO_DEFINE;
-    }
-
-    private int increment(Map<ExerciceType, Integer> counters, ExerciceType type) {
-        return counters.merge(type, 1, Integer::sum);
-    }
-
-    /**
-     * Séries d'un exercice pour un archétype donné, triées par identifiant
-     * croissant. Le tri garantit un ordre stable (ordre d'insertion) pour
-     * l'appariement par index des mouvements combinés (Épaulé/Jeté) et pour
-     * l'affichage des séries simples.
-     */
-    private List<RefExerciceSet> setsForArchetype(RefExercice exercice, Archetype archetype) {
-        return exercice.getSets().stream()
-                .filter(set -> set.getArchetype() == archetype)
-                .sorted(Comparator.comparing(RefExerciceSet::getRefExerciceSetId))
-                .toList();
-    }
-
-    /**
-     * Recherche d'exercices de référence avec cache local (évite le N+1 sur les semaines).
-     */
-    private List<RefExercice> findExercices(Map<ExerciceCacheKey, List<RefExercice>> cache,
-                                            ExerciceType type, WeekTypeRef weekType, RefGoal goal, int order) {
-        return cache.computeIfAbsent(
-                new ExerciceCacheKey(type, weekType, goal, order),
-                key -> refExerciceRepository.findByExerciceTypeAndWeekTypeAndGoalAndTrainingOrder(
-                        key.type(), key.weekType(), key.goal(), key.order()));
-    }
-
-    /**
-     * Clé de cache des exercices de référence par case de génération.
-     */
-    private record ExerciceCacheKey(ExerciceType type, WeekTypeRef weekType, RefGoal goal, Integer order) {
     }
 }

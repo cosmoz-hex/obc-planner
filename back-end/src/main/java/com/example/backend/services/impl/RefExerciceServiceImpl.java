@@ -12,9 +12,9 @@ import com.example.backend.enums.WeekTypeRef;
 import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.repositories.RefExerciceRepository;
 import com.example.backend.services.apis.RefExerciceService;
+import com.example.backend.services.support.PageableSanitizer;
 import com.example.backend.services.mapper.RefExerciceMapper;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -34,10 +34,8 @@ public class RefExerciceServiceImpl implements RefExerciceService {
     private static final Set<String> SORTABLE_FIELDS =
             Set.of("exerciceType", "weekType", "goal", "trainingOrder", "exerciceName");
 
-    /**
-     * Taille de page maximale autorisée (protection contre les requêtes trop larges).
-     */
-    private static final int MAX_PAGE_SIZE = 100;
+    /** Tri par défaut : type, type de semaine, objectif puis ordre dans la séance. */
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.ASC, "exerciceType", "weekType", "goal", "trainingOrder");
 
     private final RefExerciceRepository refExerciceRepository;
     private final RefExerciceMapper refExerciceMapper;
@@ -52,7 +50,8 @@ public class RefExerciceServiceImpl implements RefExerciceService {
             Pageable pageable
     ) {
         return PageResponse.from(
-                refExerciceRepository.findAllFiltered(exerciceType, weekType, goal, archetype, sanitizeSort(pageable))
+                refExerciceRepository.findAllFiltered(exerciceType, weekType, goal, archetype,
+                        PageableSanitizer.sanitize(pageable, SORTABLE_FIELDS, DEFAULT_SORT))
                         .map(refExerciceMapper::toResponse));
     }
 
@@ -111,27 +110,5 @@ public class RefExerciceServiceImpl implements RefExerciceService {
         return refExerciceRepository.findById(refExerciceId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Exercice de référence introuvable : " + refExerciceId));
-    }
-
-    /**
-     * Nettoie le {@link Pageable} : borne la taille de page et ne conserve que les
-     * tris sur des champs autorisés (sinon tri par défaut : type d'exercice, type de
-     * semaine, objectif, numéro d'ordre).
-     *
-     * <p>Un {@link Pageable} non paginé (déclenché par {@code size=0} côté API) est
-     * conservé tel quel — tous les résultats sont retournés — avec un tri assaini.</p>
-     */
-    private Pageable sanitizeSort(Pageable pageable) {
-        Sort sanitized = Sort.by(pageable.getSort().stream()
-                .filter(order -> SORTABLE_FIELDS.contains(order.getProperty()))
-                .toList());
-        if (sanitized.isUnsorted()) {
-            sanitized = Sort.by(Sort.Direction.ASC, "exerciceType", "weekType", "goal", "trainingOrder");
-        }
-        if (pageable.isUnpaged()) {
-            return Pageable.unpaged(sanitized);
-        }
-        int size = Math.clamp(pageable.getPageSize(), 1, MAX_PAGE_SIZE);
-        return PageRequest.of(pageable.getPageNumber(), size, sanitized);
     }
 }

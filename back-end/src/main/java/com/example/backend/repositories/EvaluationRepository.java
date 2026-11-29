@@ -1,11 +1,15 @@
 package com.example.backend.repositories;
 
 import com.example.backend.dto.EvaluationResponse;
+import com.example.backend.entities.Athlete;
 import com.example.backend.entities.EvalSummary;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.Optional;
 
 /**
  * Accès aux données des évaluations.
@@ -38,4 +42,8 @@ public interface EvaluationRepository extends JpaRepository<EvalSummary, Integer
             JOIN e.athlete a
             """)
     Page<EvaluationResponse> findAllProjected(Pageable pageable);
+
+    /** Athlète d'une évaluation, en une seule requête (sans charger l'évaluation). */
+    @Query("SELECT e.athlete FROM EvalSummary e WHERE e.evaluationId = :evaluationId")
+    Optional<Athlete> findAthleteByEvaluationId(@Param("evaluationId") Integer evaluationId);
 }

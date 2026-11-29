@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -60,16 +61,14 @@ public interface RefExerciceRepository extends JpaRepository<RefExercice, Intege
             ExerciceType exerciceType, WeekTypeRef weekType, RefGoal goal, Integer trainingOrder);
 
     /**
-     * Tous les exercices de référence (avec leurs séries) d'un objectif donné pour
-     * un type d'exercice et un type de semaine, toutes séances confondues, triés par
-     * {@code trainingOrder} croissant. Utilisé par le moteur pour construire la file
-     * rotative de groupes de musculation (un groupe = les exercices « au choix » d'un
-     * même {@code trainingOrder}). La collection {@code sets} est chargée via
+     * File de musculation en une requête : exercices de référence (avec leurs séries) d'un
+     * type d'exercice et d'un type de semaine pour un ensemble d'objectifs, triés par
+     * {@code trainingOrder} croissant. La collection {@code sets} est chargée via
      * {@link EntityGraph} pour éviter le N+1 lors de la lecture des séries.
      */
     @EntityGraph(attributePaths = "sets")
-    List<RefExercice> findByExerciceTypeAndWeekTypeAndGoalOrderByTrainingOrderAsc(
-            ExerciceType exerciceType, WeekTypeRef weekType, RefGoal goal);
+    List<RefExercice> findByExerciceTypeAndWeekTypeAndGoalInOrderByTrainingOrderAsc(
+            ExerciceType exerciceType, WeekTypeRef weekType, Collection<RefGoal> goals);
 
     /**
      * Tous les exercices de référence (avec leurs séries) d'un objectif donné pour

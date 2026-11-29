@@ -4,15 +4,14 @@ import {
   computed,
   CUSTOM_ELEMENTS_SCHEMA,
   effect,
-  ElementRef,
   inject,
   input,
   linkedSignal,
   output,
   signal,
-  untracked,
-  viewChild
+  untracked
 } from '@angular/core';
+import {NotificationService} from '../../../services/notification.service';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {form, FormField, min, required} from '@angular/forms/signals';
 import {WaSelectControlDirective} from '../../../directives/wa-forms/wa-select-control.directive';
@@ -44,8 +43,6 @@ import {defaultSquatPullGoals} from './programme-goals.util';
 import '@awesome.me/webawesome/dist/components/select/select.js';
 import '@awesome.me/webawesome/dist/components/option/option.js';
 import '@awesome.me/webawesome/dist/components/input/input.js';
-import '@awesome.me/webawesome/dist/components/toast/toast.js';
-import type WaToast from '@awesome.me/webawesome/dist/components/toast/toast.js';
 
 /**
  * Modèle de l'étape 1 (Profil + Évaluation). Toutes les listes sont des chaînes
@@ -245,7 +242,7 @@ export class ProgrammeCreateDialogComponent {
   });
 
   // --- Divers ---
-  private readonly toast = viewChild<ElementRef<WaToast>>('errorToast');
+  private readonly notifications = inject(NotificationService);
 
   /** Numéro de requête de pré-remplissage : écarte les réponses obsolètes. */
   private loadSeq = 0;
@@ -328,10 +325,7 @@ export class ProgrammeCreateDialogComponent {
         return;
       }
       this.profileModel.update((m) => ({...m, evaluationId: ''}));
-      this.toast()?.nativeElement.create(this.t('programmes.create.errors.evaluationLoad'), {
-        variant: 'danger',
-        icon: 'triangle-exclamation'
-      });
+      this.notifications.error(this.t('programmes.create.errors.evaluationLoad'));
     } finally {
       // Seule la requête courante lève le verrou (une réponse obsolète ne doit pas le faire).
       if (seq === this.loadSeq) {

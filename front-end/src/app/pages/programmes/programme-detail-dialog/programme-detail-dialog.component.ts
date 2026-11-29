@@ -4,7 +4,6 @@ import {
 	computed,
 	CUSTOM_ELEMENTS_SCHEMA,
 	effect,
-	ElementRef,
 	inject,
 	input,
 	output,
@@ -13,6 +12,7 @@ import {
 	viewChild,
 	viewChildren
 } from '@angular/core';
+import {NotificationService} from '../../../services/notification.service';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {LocalizedDatePipe} from '../../../pipes/localized-date.pipe';
 import {
@@ -33,8 +33,6 @@ import '@awesome.me/webawesome/dist/components/select/select.js';
 import '@awesome.me/webawesome/dist/components/option/option.js';
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import '@awesome.me/webawesome/dist/components/toast/toast.js';
-import type WaToast from '@awesome.me/webawesome/dist/components/toast/toast.js';
 
 /** Option du sélecteur de semaines. */
 export interface WeekOption {
@@ -96,7 +94,7 @@ export class ProgrammeDetailDialogComponent {
   /** Numéro de la semaine affichée (réinitialisé à 1 au chargement d'un détail). */
   protected readonly selectedWeekNumber = signal<number>(1);
 
-  private readonly errorToast = viewChild<ElementRef<WaToast>>('errorToast');
+  private readonly notifications = inject(NotificationService);
 
   /** Titre de la modale (inclut le nom de l'athlète si le détail est chargé). */
   protected readonly athleteName = computed<string>(() => {
@@ -340,6 +338,6 @@ export class ProgrammeDetailDialogComponent {
 
   /** Affiche une notification d'erreur transitoire (wa-toast, variant danger). */
   private showError(key: string): void {
-    this.errorToast()?.nativeElement.create(this.t(key), {variant: 'danger', icon: 'triangle-exclamation'});
+    this.notifications.error(this.t(key));
   }
 }

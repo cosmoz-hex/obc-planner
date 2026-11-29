@@ -2,14 +2,18 @@ package com.example.backend.services.mapper;
 
 import com.example.backend.dto.ProgrammeDetailResponse;
 import com.example.backend.dto.ProgrammeExerciceResponse;
+import com.example.backend.dto.ProgrammeGenerationRequest;
+import com.example.backend.dto.ProgrammeResponse;
 import com.example.backend.dto.ProgrammeSeriesResponse;
 import com.example.backend.dto.ProgrammeTrainingResponse;
 import com.example.backend.dto.ProgrammeWeekResponse;
+import com.example.backend.entities.Athlete;
 import com.example.backend.entities.Programme;
 import com.example.backend.entities.ProgrammeExercice;
 import com.example.backend.entities.ProgrammeSeries;
 import com.example.backend.entities.ProgrammeTraining;
 import com.example.backend.entities.ProgrammeWeek;
+import com.example.backend.exception.ValidationException;
 
 import org.springframework.stereotype.Component;
 
@@ -59,8 +63,42 @@ public class ProgrammeMapper {
         );
     }
 
+    /** Mappe un programme vers sa ligne de liste (athlète fourni par l'appelant). */
+    public ProgrammeResponse toProgrammeResponse(Programme programme, Athlete athlete) {
+        return new ProgrammeResponse(
+                programme.getProgrammeId(),
+                athlete.getFirstName(),
+                athlete.getLastName(),
+                programme.getStartDate(),
+                programme.getWeeks(),
+                programme.getFrequency(),
+                programme.getSnatchGoal(),
+                programme.getCjGoal());
+    }
+
+    /** Reconstruit la requête de génération depuis les paramètres persistés (400 si un objectif Arraché / Épaulé-Jeté est nul). */
+    public ProgrammeGenerationRequest toGenerationRequest(Programme programme) {
+        if (programme.getSnatchGoal() == null || programme.getCjGoal() == null) {
+            throw new ValidationException(
+                    "Objectifs Arraché / Épaulé-Jeté manquants : actualisation impossible pour le programme "
+                            + programme.getProgrammeId() + ".");
+        }
+        return new ProgrammeGenerationRequest(
+                programme.getEvaluationId(),
+                programme.getWeeks(),
+                programme.getFrequency(),
+                programme.getDuration(),
+                programme.getStartDate(),
+                programme.getSnatchGoal(),
+                programme.getCjGoal(),
+                programme.getFrontSquatGoal(),
+                programme.getBackSquatGoal(),
+                programme.getSnatchPullGoal(),
+                programme.getCjPullGoal());
+    }
+
     /** Mappe une semaine de programme (en-tête + séances triées par numéro de séance). */
-    public ProgrammeWeekResponse toWeekResponse(ProgrammeWeek week) {
+    private ProgrammeWeekResponse toWeekResponse(ProgrammeWeek week) {
         return new ProgrammeWeekResponse(
                 week.getWeekNumber(),
                 week.getStartDate(),
@@ -81,7 +119,7 @@ public class ProgrammeMapper {
     }
 
     /** Mappe une séance (exercices triés par ordre d'exercice). */
-    public ProgrammeTrainingResponse toTrainingResponse(ProgrammeTraining training) {
+    private ProgrammeTrainingResponse toTrainingResponse(ProgrammeTraining training) {
         return new ProgrammeTrainingResponse(
                 training.getProgrammeTrainingId(),
                 training.getTrainingNumber(),
@@ -93,7 +131,7 @@ public class ProgrammeMapper {
     }
 
     /** Mappe un exercice planifié (séries triées par ordre d'insertion stable, via l'identifiant). */
-    public ProgrammeExerciceResponse toExerciceResponse(ProgrammeExercice exercice) {
+    private ProgrammeExerciceResponse toExerciceResponse(ProgrammeExercice exercice) {
         return new ProgrammeExerciceResponse(
                 exercice.getProgrammeExerciceId(),
                 exercice.getExerciceOrder(),
@@ -107,7 +145,7 @@ public class ProgrammeMapper {
     }
 
     /** Mappe une série planifiée. */
-    public ProgrammeSeriesResponse toSeriesResponse(ProgrammeSeries series) {
+    private ProgrammeSeriesResponse toSeriesResponse(ProgrammeSeries series) {
         return new ProgrammeSeriesResponse(
                 series.getProgrammeSeriesId(),
                 series.getSetNumber(),

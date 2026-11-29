@@ -3,12 +3,12 @@ import {
 	Component,
 	computed,
 	CUSTOM_ELEMENTS_SCHEMA,
-	ElementRef,
 	inject,
 	signal,
 	TemplateRef,
 	viewChild
 } from '@angular/core';
+import {NotificationService} from '../../services/notification.service';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {DataGridComponent} from '../../components/data-grid/data-grid.component';
 import {ColumnDef, CellClickEvent, GridFilter, SortState} from '../../models/data-grid.model';
@@ -27,8 +27,6 @@ import '@awesome.me/webawesome/dist/components/tag/tag.js';
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
-import '@awesome.me/webawesome/dist/components/toast/toast.js';
-import type WaToast from '@awesome.me/webawesome/dist/components/toast/toast.js';
 
 @Component({
   selector: 'app-evaluations',
@@ -82,8 +80,7 @@ export class EvaluationsComponent {
   private readonly psychoTpl = viewChild<TemplateRef<{ $implicit: Evaluation }>>('psychoCell');
   private readonly actionsTpl = viewChild<TemplateRef<{ $implicit: Evaluation }>>('actionsCell');
 
-  /** Référence au conteneur de toasts (notifications non bloquantes, auto-dismiss). */
-  private readonly errorToast = viewChild<ElementRef<WaToast>>('errorToast');
+  private readonly notifications = inject(NotificationService);
 
   /**
    * Définition des colonnes, dérivée des templates de cellule. Retourne `[]` tant
@@ -159,10 +156,7 @@ export class EvaluationsComponent {
       this.wizardMode.set('edit');
       this.wizardOpen.set(true);
     } catch {
-      void this.errorToast()?.nativeElement.create(this.t('evaluations.errors.load'), {
-        variant: 'danger',
-        icon: 'triangle-exclamation'
-      });
+      this.notifications.error(this.t('evaluations.errors.load'));
     }
   }
 
@@ -225,10 +219,7 @@ export class EvaluationsComponent {
       this.evaluationsResource.reload();
     } catch {
       // Notification non bloquante, fermable et auto-dismiss (5 s par défaut).
-      void this.errorToast()?.nativeElement.create(this.t('evaluations.errors.delete'), {
-        variant: 'danger',
-        icon: 'triangle-exclamation'
-      });
+      this.notifications.error(this.t('evaluations.errors.delete'));
     } finally {
       this.evaluationToDelete.set(null);
     }

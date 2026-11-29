@@ -25,8 +25,8 @@ import com.example.backend.services.apis.EvaluationService;
 import com.example.backend.services.apis.ProgrammeGenerationService;
 import com.example.backend.services.apis.ProgrammeService;
 import com.example.backend.services.mapper.ProgrammeMapper;
+import com.example.backend.services.support.PageableSanitizer;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -54,10 +54,8 @@ public class ProgrammeServiceImpl implements ProgrammeService {
             Set.of("startDate", "weeks", "frequency", "snatchGoal", "cjGoal",
                     "athleteLastName", "athleteFirstName");
 
-    /**
-     * Taille de page maximale autorisée (protection contre les requêtes trop larges).
-     */
-    private static final int MAX_PAGE_SIZE = 100;
+    /** Tri par défaut : date de début décroissante. */
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "startDate");
 
     /** Valeurs fonctionnelles autorisées (garde de domaine → 400, avant toute génération). */
     private static final Set<Integer> ALLOWED_WEEKS = Set.of(8, 12, 16);
@@ -82,7 +80,8 @@ public class ProgrammeServiceImpl implements ProgrammeService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<ProgrammeResponse> findAll(Integer athleteId, Pageable pageable) {
-        return PageResponse.from(programmeRepository.findAllFiltered(athleteId, sanitizeSort(pageable)));
+        return PageResponse.from(programmeRepository.findAllFiltered(
+                athleteId, PageableSanitizer.sanitize(pageable, SORTABLE_FIELDS, DEFAULT_SORT)));
     }
 
     @Override
@@ -105,21 +104,22 @@ public class ProgrammeServiceImpl implements ProgrammeService {
                 request.athleteId(), request.evaluationId(), request.profile());
         ProgrammeGenerationRequest generationRequest = request.toGenerationRequest(evaluation.getEvaluationId());
 
-        GeneratedProgramme generation = generateFor(generationRequest);
+        GeneratedProgramme generation = generateFor(evaluation, generationRequest);
         Programme saved = programmeRepository.save(generation.programme());
 
-        return toResponse(saved, generation.athlete());
+        return programmeMapper.toProgrammeResponse(saved, generation.athlete());
     }
 
     @Override
     @Transactional
     public ProgrammeResponse refresh(Integer programmeId) {
         Programme programme = getOrThrow(programmeId);
-        ProgrammeGenerationRequest request = toCreateRequest(programme);
+        ProgrammeGenerationRequest request = programmeMapper.toGenerationRequest(programme);
         validateDomain(request);
+        EvalSummary evaluation = getEvaluationOrThrow(request.evaluationId());
 
         // 1. Génération en mémoire AVANT toute mutation : une erreur ici laisse le programme intact.
-        GeneratedProgramme generation = generateFor(request);
+        GeneratedProgramme generation = generateFor(evaluation, request);
         Programme generated = generation.programme();
 
         // 2. Purge de l'ancien contenu (orphanRemoval + cascade) puis flush explicite pour que
@@ -134,7 +134,7 @@ public class ProgrammeServiceImpl implements ProgrammeService {
         programme.setEndDate(generated.getEndDate());
 
         Programme saved = programmeRepository.save(programme);
-        return toResponse(saved, generation.athlete());
+        return programmeMapper.toProgrammeResponse(saved, generation.athlete());
     }
 
     /** Résultat de la génération en mémoire : arbre généré (non persisté) + athlète de l'évaluation source. */
@@ -142,51 +142,14 @@ public class ProgrammeServiceImpl implements ProgrammeService {
     }
 
     /**
-     * Étapes de génération partagées par {@code create} et {@code refresh} : chargement de
-     * l'évaluation source (404), arbitrage {@code preferJerkForComplex}, génération en mémoire.
+     * Étapes de génération partagées par {@code create} et {@code refresh} : arbitrage
+     * {@code preferJerkForComplex}, génération en mémoire à partir de l'évaluation source.
      */
-    private GeneratedProgramme generateFor(ProgrammeGenerationRequest request) {
-        EvalSummary eval = evaluationRepository.findById(request.evaluationId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Évaluation introuvable : " + request.evaluationId()));
-
+    private GeneratedProgramme generateFor(EvalSummary eval, ProgrammeGenerationRequest request) {
         boolean preferJerkForComplex = preferJerkForComplex(request.evaluationId());
 
         Programme generated = programmeGenerationService.generate(request, eval, preferJerkForComplex);
         return new GeneratedProgramme(generated, eval.getAthlete());
-    }
-
-    /** Reconstruit la requête d'origine depuis les paramètres persistés (400 si un objectif est nul). */
-    private ProgrammeGenerationRequest toCreateRequest(Programme programme) {
-        if (programme.getSnatchGoal() == null || programme.getCjGoal() == null) {
-            throw new ValidationException(
-                    "Objectifs Arraché / Épaulé-Jeté manquants : actualisation impossible pour le programme "
-                            + programme.getProgrammeId() + ".");
-        }
-        return new ProgrammeGenerationRequest(
-                programme.getEvaluationId(),
-                programme.getWeeks(),
-                programme.getFrequency(),
-                programme.getDuration(),
-                programme.getStartDate(),
-                programme.getSnatchGoal(),
-                programme.getCjGoal(),
-                programme.getFrontSquatGoal(),
-                programme.getBackSquatGoal(),
-                programme.getSnatchPullGoal(),
-                programme.getCjPullGoal());
-    }
-
-    private ProgrammeResponse toResponse(Programme programme, Athlete athlete) {
-        return new ProgrammeResponse(
-                programme.getProgrammeId(),
-                athlete.getFirstName(),
-                athlete.getLastName(),
-                programme.getStartDate(),
-                programme.getWeeks(),
-                programme.getFrequency(),
-                programme.getSnatchGoal(),
-                programme.getCjGoal());
     }
 
     @Override
@@ -332,8 +295,9 @@ public class ProgrammeServiceImpl implements ProgrammeService {
      * Réutilisation (b) ou duplication (c) : arbitrage issu des mesures (copiées à l'identique en c).</p>
      */
     private boolean preferJerkForComplex(Integer evaluationId) {
-        List<EvalDetail> details =
-                evalDetailRepository.findByEvaluation_EvaluationIdOrderByEvaluationDetailIdAsc(evaluationId);
+        List<EvalDetail> details = evalDetailRepository
+                .findByEvaluation_EvaluationIdAndExerciceCodeInOrderByEvaluationDetailIdAsc(
+                        evaluationId, List.of(EVAL_CODE_CLEAN, EVAL_CODE_JERK));
         Optional<BigDecimal> clean = realValueOf(details, EVAL_CODE_CLEAN);
         Optional<BigDecimal> jerk = realValueOf(details, EVAL_CODE_JERK);
         return clean.isPresent() && jerk.isPresent()
@@ -354,10 +318,15 @@ public class ProgrammeServiceImpl implements ProgrammeService {
 
     /** Charge l'athlète via l'évaluation source du programme (le programme ne porte qu'une FK simple). */
     private Athlete resolveAthlete(Integer evaluationId) {
+        return evaluationRepository.findAthleteByEvaluationId(evaluationId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Évaluation introuvable : " + evaluationId));
+    }
+
+    private EvalSummary getEvaluationOrThrow(Integer evaluationId) {
         return evaluationRepository.findById(evaluationId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Évaluation introuvable : " + evaluationId))
-                .getAthlete();
+                        "Évaluation introuvable : " + evaluationId));
     }
 
     /**
@@ -385,27 +354,5 @@ public class ProgrammeServiceImpl implements ProgrammeService {
         return programmeRepository.findWithWeeksByProgrammeId(programmeId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Programme introuvable : " + programmeId));
-    }
-
-    /**
-     * Nettoie le {@link Pageable} : borne la taille de page et ne conserve que les
-     * tris sur des champs autorisés (sinon tri par défaut : date de début
-     * décroissante).
-     *
-     * <p>Un {@link Pageable} non paginé (déclenché par {@code size=0} côté API) est
-     * conservé tel quel — tous les résultats sont retournés — avec un tri assaini.</p>
-     */
-    private Pageable sanitizeSort(Pageable pageable) {
-        Sort sanitized = Sort.by(pageable.getSort().stream()
-                .filter(order -> SORTABLE_FIELDS.contains(order.getProperty()))
-                .toList());
-        if (sanitized.isUnsorted()) {
-            sanitized = Sort.by(Sort.Direction.DESC, "startDate");
-        }
-        if (pageable.isUnpaged()) {
-            return Pageable.unpaged(sanitized);
-        }
-        int size = Math.clamp(pageable.getPageSize(), 1, MAX_PAGE_SIZE);
-        return PageRequest.of(pageable.getPageNumber(), size, sanitized);
     }
 }

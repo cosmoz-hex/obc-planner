@@ -16,9 +16,9 @@ import com.example.backend.repositories.EvalDetailRepository;
 import com.example.backend.repositories.EvaluationRepository;
 import com.example.backend.services.apis.EvaluationService;
 import com.example.backend.services.mapper.EvaluationMapper;
+import com.example.backend.services.support.PageableSanitizer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -48,8 +48,8 @@ public class EvaluationServiceImpl implements EvaluationService {
             "endurance", "endurance"
     );
 
-    /** Taille de page maximale autorisée (protection contre les requêtes trop larges). */
-    private static final int MAX_PAGE_SIZE = 100;
+    /** Tri par défaut : date d'évaluation décroissante. */
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "evaluationDate");
 
     private final EvaluationRepository evaluationRepository;
     private final EvalDetailRepository evalDetailRepository;
@@ -59,16 +59,15 @@ public class EvaluationServiceImpl implements EvaluationService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<EvaluationResponse> findAll(Pageable pageable) {
-        Page<EvaluationResponse> page = evaluationRepository.findAllProjected(sanitizeSort(pageable));
+        Page<EvaluationResponse> page = evaluationRepository.findAllProjected(
+                PageableSanitizer.sanitize(pageable, SORTABLE_FIELDS, DEFAULT_SORT));
         return PageResponse.from(page);
     }
 
     @Override
     @Transactional(readOnly = true)
     public EvaluationDetailResponse findById(Integer evaluationId) {
-        EvalSummary summary = evaluationRepository.findById(evaluationId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Évaluation introuvable : " + evaluationId));
+        EvalSummary summary = getOrThrow(evaluationId);
         List<EvalDetail> details =
                 evalDetailRepository.findByEvaluation_EvaluationIdOrderByEvaluationDetailIdAsc(evaluationId);
         return evaluationMapper.toDetailResponse(summary, details);
@@ -77,9 +76,7 @@ public class EvaluationServiceImpl implements EvaluationService {
     @Override
     @Transactional
     public EvaluationCreatedResponse create(EvaluationRequest request) {
-        Athlete athlete = athleteRepository.findById(request.athleteId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Athlète introuvable : " + request.athleteId()));
+        Athlete athlete = getAthleteOrThrow(request.athleteId());
 
         EvalSummary summary = evaluationRepository.save(evaluationMapper.toSummary(request, athlete));
         saveDetails(request, summary);
@@ -90,17 +87,14 @@ public class EvaluationServiceImpl implements EvaluationService {
     @Override
     @Transactional
     public void update(Integer evaluationId, EvaluationRequest request) {
-        EvalSummary summary = evaluationRepository.findById(evaluationId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Évaluation introuvable : " + evaluationId));
+        EvalSummary summary = getOrThrow(evaluationId);
 
         // Bilan : mise à jour en place (identité et FK préservées, ex. programmes).
         evaluationMapper.updateSummary(summary, request);
         evaluationRepository.save(summary);
 
         // Détail : remplacement intégral (delete + insert).
-        evalDetailRepository.deleteByEvaluation_EvaluationId(evaluationId);
-        evalDetailRepository.flush();
+        evalDetailRepository.deleteAllByEvaluationId(evaluationId);
         saveDetails(request, summary);
     }
 
@@ -108,8 +102,7 @@ public class EvaluationServiceImpl implements EvaluationService {
     @Transactional
     public EvalSummary resolveForProgramme(Integer athleteId, Integer evaluationId,
                                            ProgrammeProfileRequest profile) {
-        Athlete athlete = athleteRepository.findById(athleteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Athlète introuvable : " + athleteId));
+        Athlete athlete = getAthleteOrThrow(athleteId);
 
         // Cas (a) : aucune évaluation sélectionnée → nouvelle évaluation, sans mesure.
         if (evaluationId == null) {
@@ -117,8 +110,7 @@ public class EvaluationServiceImpl implements EvaluationService {
                     evaluationMapper.toNewSummary(profile, athlete, LocalDate.now()));
         }
 
-        EvalSummary source = evaluationRepository.findById(evaluationId)
-                .orElseThrow(() -> new ResourceNotFoundException("Évaluation introuvable : " + evaluationId));
+        EvalSummary source = getOrThrow(evaluationId);
         if (!Objects.equals(source.getAthlete().getAthleteId(), athleteId)) {
             throw new ValidationException(
                     "L'évaluation " + evaluationId + " n'appartient pas à l'athlète " + athleteId + ".");
@@ -160,27 +152,13 @@ public class EvaluationServiceImpl implements EvaluationService {
         evaluationRepository.deleteById(evaluationId);
     }
 
-    /**
-     * Nettoie le {@link Pageable} : borne la taille de page et ne conserve que
-     * les tris sur des champs autorisés (traduits vers leur chemin JPQL), avec
-     * un tri par défaut par date d'évaluation décroissante.
-     *
-     * <p>Un {@link Pageable} non paginé (déclenché par {@code size=0} côté API)
-     * est conservé tel quel — tous les résultats sont retournés — avec un tri
-     * assaini.</p>
-     */
-    private Pageable sanitizeSort(Pageable pageable) {
-        Sort sanitized = Sort.by(pageable.getSort().stream()
-                .filter(order -> SORTABLE_FIELDS.containsKey(order.getProperty()))
-                .map(order -> order.withProperty(SORTABLE_FIELDS.get(order.getProperty())))
-                .toList());
-        if (sanitized.isUnsorted()) {
-            sanitized = Sort.by(Sort.Direction.DESC, "evaluationDate");
-        }
-        if (pageable.isUnpaged()) {
-            return Pageable.unpaged(sanitized);
-        }
-        int size = Math.clamp(pageable.getPageSize(), 1, MAX_PAGE_SIZE);
-        return PageRequest.of(pageable.getPageNumber(), size, sanitized);
+    private EvalSummary getOrThrow(Integer evaluationId) {
+        return evaluationRepository.findById(evaluationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Évaluation introuvable : " + evaluationId));
+    }
+
+    private Athlete getAthleteOrThrow(Integer athleteId) {
+        return athleteRepository.findById(athleteId)
+                .orElseThrow(() -> new ResourceNotFoundException("Athlète introuvable : " + athleteId));
     }
 }

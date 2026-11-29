@@ -3,11 +3,10 @@ import {
 	Component,
 	computed,
 	CUSTOM_ELEMENTS_SCHEMA,
-	ElementRef,
 	inject,
-	signal,
-	viewChild
+	signal
 } from '@angular/core';
+import {NotificationService} from '../../../services/notification.service';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {GridFilter} from '../../../models/data-grid.model';
 import {PlanningService} from '../../../services/planning.service';
@@ -28,8 +27,6 @@ import {
 import '@awesome.me/webawesome/dist/components/select/select.js';
 import '@awesome.me/webawesome/dist/components/option/option.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import '@awesome.me/webawesome/dist/components/toast/toast.js';
-import type WaToast from '@awesome.me/webawesome/dist/components/toast/toast.js';
 
 @Component({
 	selector: 'app-planning',
@@ -54,8 +51,7 @@ export class PlanningComponent {
 	/** Format hebdomadaire sélectionné (toujours défini — défaut 3, RG1). */
 	protected readonly selectedWeeksNumbers = signal<number>(3);
 
-	/** Toast d'erreur transitoire (notification non bloquante). */
-	private readonly errorToast = viewChild<ElementRef<WaToast>>('errorToast');
+	private readonly notifications = inject(NotificationService);
 
 	// --- Lecture (size=0 : toutes les lignes du format en un seul appel) ---
 
@@ -201,9 +197,6 @@ export class PlanningComponent {
 
 	/** Affiche un toast d'erreur (message déjà traduit, texte brut — pas d'allowHtml). */
 	private showError(key: string): void {
-		this.errorToast()?.nativeElement.create(this.translate.instant(key), {
-			variant: 'danger',
-			icon: 'triangle-exclamation'
-		});
+		this.notifications.error(this.translate.instant(key));
 	}
 }
