@@ -361,6 +361,10 @@
       },
       "actions": {
         "add": "Generate a program",
+        "edit": "Edit",
+        "editAriaLabel": "Edit the programme (session grid)",
+        "modify": "Modify",
+        "modifyAriaLabel": "Modify the programme format and goals",
         "refreshAriaLabel": "Refresh the programme (regenerate with the same parameters)",
         "printAriaLabel": "Print the programme (opens in a new tab)"
       },
@@ -389,11 +393,18 @@
         "message": "The program will be regenerated with the same parameters. All manual changes will be lost. Do you confirm the refresh?"
       }
     },
+    "edit": {
+      "title": "Modify programme",
+      "warning": "The programme will be regenerated with these parameters. All manual changes will be lost."
+    },
     "success": {
-      "refresh": "Program refreshed."
+      "refresh": "Program refreshed.",
+      "update": "Programme modified and refreshed."
     },
     "errors": {
       "refresh": "Refreshing the program failed. Please try again.",
+      "update": "Modifying the programme failed. Please try again.",
+      "load": "Loading the programme failed. Please try again.",
       "generate": "Program generation failed. Please try again.",
       "delete": "Deletion failed. Please try again."
     },

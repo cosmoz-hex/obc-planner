@@ -21,7 +21,7 @@
 	<app-data-grid
 		[rows]="rows()"
 		[columns]="columns()"
-		[loading]="loading() || refreshing()"
+		[loading]="loading() || refreshing() || updating()"
 		[caption]="'programmes.list.caption'"
 		[rowId]="rowId"
 		[pageable]="true"
@@ -66,9 +66,13 @@
 		<wa-button slot="trigger" appearance="plain" size="s" [attr.aria-label]="t('common.actions.menu')">
 			<wa-icon name="ellipsis-vertical" aria-hidden="true"></wa-icon>
 		</wa-button>
-		<wa-dropdown-item value="edit">
-			<wa-icon slot="icon" name="pen" aria-hidden="true"></wa-icon>
-			{{ 'common.actions.edit' | translate }}
+		<wa-dropdown-item value="edit" [attr.aria-label]="t('programmes.list.actions.editAriaLabel')">
+			<wa-icon slot="icon" name="table" aria-hidden="true"></wa-icon>
+			{{ 'programmes.list.actions.edit' | translate }}
+		</wa-dropdown-item>
+		<wa-dropdown-item value="modify" [attr.aria-label]="t('programmes.list.actions.modifyAriaLabel')">
+			<wa-icon slot="icon" name="sliders" aria-hidden="true"></wa-icon>
+			{{ 'programmes.list.actions.modify' | translate }}
 		</wa-dropdown-item>
 		<wa-dropdown-item value="refresh" [attr.aria-label]="t('programmes.list.actions.refreshAriaLabel')">
 			<wa-icon slot="icon" name="rotate" aria-hidden="true"></wa-icon>
@@ -98,6 +102,15 @@
 	[programmeId]="selectedProgrammeId()"
 	(close)="detailOpen.set(false)">
 </app-programme-detail-dialog>
+
+<!-- Popup de modification du format et des objectifs -->
+<app-programme-edit-dialog
+	[open]="modifyOpen()"
+	[programmeId]="modifyProgrammeId()"
+	[submitting]="updating()"
+	(save)="onUpdate($event)"
+	(close)="modifyOpen.set(false)">
+</app-programme-edit-dialog>
 
 <!-- Confirmation de suppression -->
 <app-confirm-dialog

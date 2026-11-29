@@ -231,6 +231,7 @@ L'écran Référentiel > Protocoles et son schéma introduisent des valeurs dont
 Tant que le moteur n'a pas évolué sur les points restants ci-dessus, les exercices/séries saisis avec ces nouvelles valeurs peuvent ne pas être pris en compte (ou mal interprétés) lors de la génération d'un programme. Évolution du moteur à planifier hors périmètre de la feature Protocoles.
 
 ### Actualisation d'un programme : modifications manuelles écrasées
+`PUT /programmes/{id}/format` (modification du format et des objectifs) suit la même mécanique : il met d'abord à jour les colonnes `weeks`, `frequency`, `duration`, `start_date` et les 6 objectifs de `programmes` (aucune migration, colonnes existantes), puis régénère le contenu et recalcule `end_date` ; mêmes effets (modifications manuelles écrasées, identifiants recréés), le tout en une transaction.
 `POST /programmes/{id}/refresh` régénère l'intégralité du contenu (semaines → séances → exercices → séries) à partir de l'évaluation source **relue à son état courant** et des paramètres persistés : toute modification manuelle (édition de cellule) est **écrasée** sans possibilité de fusion ni d'annulation (avertissement affiché dans la confirmation côté front). Les identifiants des semaines/séances/exercices/séries sont **recréés** (seul `programme_id` est conservé) ; l'URL d'impression `/programmes/:id/impression` reste valide.
 
 ### Génération de programme en saisie libre : évaluations créées/dupliquées et cascade

@@ -5,6 +5,7 @@ import com.example.backend.dto.ProgrammeCellUpdateRequest;
 import com.example.backend.dto.ProgrammeCreateRequest;
 import com.example.backend.dto.ProgrammeDetailResponse;
 import com.example.backend.dto.ProgrammeResponse;
+import com.example.backend.dto.ProgrammeUpdateRequest;
 import com.example.backend.services.apis.ProgrammeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
  * API REST de gestion des programmes d'entraînement. Pagination, filtre
  * (athlète) et tri sont gérés côté serveur via {@link Pageable}. La création
  * déclenche la génération du programme et l'actualisation ({@code POST
- * /{id}/refresh}) la régénère à identifiant constant ; aucune logique métier n'est portée par
+ * /{id}/refresh}) la régénère à identifiant constant ; la modification du format et des objectifs
+ * ({@code PUT /{id}/format}) met à jour l'en-tête puis régénère le contenu ; aucune logique métier n'est portée par
  * le controller (délégation pure au service).
  */
 @RestController
@@ -71,6 +73,16 @@ public class ProgrammeController {
     @PostMapping("/{programmeId}/refresh")
     public ProgrammeResponse refresh(@PathVariable Integer programmeId) {
         return programmeService.refresh(programmeId);
+    }
+
+    /**
+     * Modifie le format et les objectifs d'un programme puis régénère son contenu
+     * (200 + programme à jour). Les modifications manuelles sont écrasées.
+     */
+    @PutMapping("/{programmeId}/format")
+    public ProgrammeResponse updateFormat(@PathVariable Integer programmeId,
+                                          @Valid @RequestBody ProgrammeUpdateRequest request) {
+        return programmeService.updateFormat(programmeId, request);
     }
 
     @PutMapping("/{programmeId}/cell")

@@ -1,0 +1,28 @@
+﻿<wa-dialog class="[--width:70vw]"
+           [attr.open]="open() ? true : null"
+           [attr.label]="'programmes.edit.title' | translate"
+           [attr.aria-describedby]="'programme-edit-warning'"
+           (wa-after-hide)="onDialogHide($event)">
+
+	<div class="flex flex-col gap-1">
+		<wa-callout id="programme-edit-warning" variant="warning" role="note">
+			<wa-icon slot="icon" name="triangle-exclamation" aria-hidden="true"></wa-icon>
+			{{ 'programmes.edit.warning' | translate }}
+		</wa-callout>
+
+		<app-programme-format-fields [state]="state" />
+	</div>
+
+	<div slot="footer" class="flex justify-end gap-1">
+		<wa-button appearance="plain" type="button" (click)="onClose()">
+			{{ 'common.actions.cancel' | translate }}
+		</wa-button>
+
+		<wa-button variant="brand"
+		           type="button"
+		           [attr.disabled]="(!state.valid() || loading() || submitting()) ? true : null"
+		           (click)="onSubmit()">
+			{{ 'wizard.validate' | translate }}
+		</wa-button>
+	</div>
+</wa-dialog>

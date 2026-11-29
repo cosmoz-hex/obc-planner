@@ -5,7 +5,8 @@ import {
   ProgrammeCreateRequest,
   ProgrammeDetail,
   ProgrammeFilter,
-  ProgrammeRow
+  ProgrammeRow,
+  ProgrammeUpdateRequest
 } from '../models/programme.model';
 import {ListService} from './crud.service';
 import {FilterValue} from './http-params.util';
@@ -42,6 +43,11 @@ export class ProgrammeService extends ListService<ProgrammeRow, ProgrammeFilter>
   /** Crée un programme à partir d'une évaluation. */
   create(request: ProgrammeCreateRequest): Promise<ProgrammeRow> {
     return firstValueFrom(this.http.post<ProgrammeRow>(this.baseUrl, request));
+  }
+
+  /** Modifie le format et les objectifs d'un programme puis le régénère (contenu manuel perdu). */
+  updateFormat(id: number, request: ProgrammeUpdateRequest): Promise<ProgrammeRow> {
+    return firstValueFrom(this.http.put<ProgrammeRow>(`${this.baseUrl}/${id}/format`, request));
   }
 
   /** Met à jour une cellule (séance) d'un programme et renvoie le détail à jour. */

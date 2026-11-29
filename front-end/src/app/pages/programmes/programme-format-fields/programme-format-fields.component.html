@@ -1,0 +1,76 @@
+@let s = state();
+<section class="grid grid-cols-4 items-start gap-1 py-1">
+	<h3 class="col-span-4 font-medium mb-0">{{ 'programmes.create.blocks.format' | translate }}</h3>
+
+	<wa-select [formField]="s.formatForm.weeks"
+	           [attr.label]="'programmes.create.fields.weeks' | translate">
+		@for (value of weeksOptions; track value) {
+		<wa-option [attr.value]="value.toString()">{{ value }}</wa-option>
+		}
+	</wa-select>
+
+	<wa-select [formField]="s.formatForm.frequency"
+	           [attr.label]="'programmes.create.fields.frequency' | translate">
+		@for (value of frequencyOptions; track value) {
+		<wa-option [attr.value]="value.toString()">{{ value }}</wa-option>
+		}
+	</wa-select>
+
+	<wa-input type="date"
+	          [formField]="s.formatForm.startDate"
+	          [attr.label]="'programmes.create.fields.startDate' | translate"></wa-input>
+
+	<wa-input type="date"
+	          readonly
+	          [attr.value]="s.endDate()"
+	          [attr.label]="'programmes.create.fields.endDate' | translate"></wa-input>
+
+	<!-- Durée d'une séance (optionnelle, champ masqué conservé) -->
+	<wa-select [formField]="s.formatForm.duration"
+	           class="hidden"
+	           with-clear
+	           [attr.label]="'programmes.create.fields.duration' | translate">
+		@for (value of durationOptions; track value) {
+		<wa-option [attr.value]="value.toString()">{{ value }}</wa-option>
+		}
+	</wa-select>
+
+	<h3 class="col-span-4 font-medium m-0">{{ 'programmes.create.blocks.goals' | translate }}</h3>
+
+	<wa-input type="number"
+	          [formField]="s.formatForm.snatchGoal"
+	          [attr.label]="'programmes.create.fields.snatchGoal' | translate">
+		<span slot="end">kg</span>
+	</wa-input>
+
+	<wa-input type="number"
+	          [formField]="s.goalsForm.snatchPullGoal"
+	          [attr.label]="'programmes.create.fields.snatchPullGoal' | translate">
+		<span slot="end">kg</span>
+	</wa-input>
+
+	<wa-input type="number"
+	          [formField]="s.formatForm.cjGoal"
+	          [attr.label]="'programmes.create.fields.cjGoal' | translate">
+		<span slot="end">kg</span>
+	</wa-input>
+
+	<wa-input type="number"
+	          [formField]="s.goalsForm.cjPullGoal"
+	          [attr.label]="'programmes.create.fields.cjPullGoal' | translate">
+		<span slot="end">kg</span>
+	</wa-input>
+
+	<wa-input type="number"
+	          class="col-start-1"
+	          [formField]="s.goalsForm.frontSquatGoal"
+	          [attr.label]="'programmes.create.fields.frontSquatGoal' | translate">
+		<span slot="end">kg</span>
+	</wa-input>
+
+	<wa-input type="number"
+	          [formField]="s.goalsForm.backSquatGoal"
+	          [attr.label]="'programmes.create.fields.backSquatGoal' | translate">
+		<span slot="end">kg</span>
+	</wa-input>
+</section>

@@ -123,6 +123,20 @@ export interface ProgrammeCreateRequest {
   cjPullGoal: number;
 }
 
+/** Payload de modification du format et des objectifs d'un programme (ProgrammeUpdateRequest). */
+export interface ProgrammeUpdateRequest {
+  weeks: number;
+  frequency: number;
+  duration: number | null;
+  startDate: string;
+  snatchGoal: number;
+  cjGoal: number;
+  frontSquatGoal: number;
+  backSquatGoal: number;
+  snatchPullGoal: number;
+  cjPullGoal: number;
+}
+
 /** Série éditée d'un exercice d'une cellule (CellSeriesRequest). */
 export interface CellSeries {
   programmeSeriesId: number | null;

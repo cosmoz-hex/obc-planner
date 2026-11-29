@@ -6,28 +6,20 @@ import {
   effect,
   inject,
   input,
-  linkedSignal,
   output,
   signal,
   untracked
 } from '@angular/core';
 import {NotificationService} from '../../../services/notification.service';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
-import {form, FormField, min, required} from '@angular/forms/signals';
+import {form, FormField, required} from '@angular/forms/signals';
 import {WaSelectControlDirective} from '../../../directives/wa-forms/wa-select-control.directive';
-import {WaInputControlDirective} from '../../../directives/wa-forms/wa-input-control.directive';
-import {WaNumberInputControlDirective} from '../../../directives/wa-forms/wa-number-input-control.directive';
 import {WaFieldErrorDirective} from '../../../directives/wa-forms/wa-field-error.directive';
 import {waEventValue} from '../../../directives/wa-forms/wa-event-value';
 import {LocalizedDatePipe} from '../../../pipes/localized-date.pipe';
 import {WizardDialogComponent} from '../../../components/wizard/wizard-dialog.component';
 import {WizardStepComponent} from '../../../components/wizard/wizard-step.component';
-import {
-  DURATION_OPTIONS,
-  FREQUENCY_OPTIONS,
-  ProgrammeCreateRequest,
-  WEEKS_OPTIONS
-} from '../../../models/programme.model';
+import {ProgrammeCreateRequest} from '../../../models/programme.model';
 import {Athlete, AthleteFilter} from '../../../models/athlete.model';
 import {Evaluation} from '../../../models/evaluation.model';
 import {EvaluationDetail} from '../../../models/evaluation-detail.model';
@@ -37,12 +29,12 @@ import {GridFilter} from '../../../models/data-grid.model';
 import {AthleteService} from '../../../services/athlete.service';
 import {EvaluationService} from '../../../services/evaluation.service';
 import {resolveArchetype} from '../../evaluations/wizard/summary/archetype-combinations';
-import {defaultSquatPullGoals} from './programme-goals.util';
+import {createProgrammeFormatState} from '../programme-format-fields/programme-format-state';
+import {ProgrammeFormatFieldsComponent} from '../programme-format-fields/programme-format-fields.component';
 
 // Composants WebAwesome utilisés (enregistrement ciblé).
 import '@awesome.me/webawesome/dist/components/select/select.js';
 import '@awesome.me/webawesome/dist/components/option/option.js';
-import '@awesome.me/webawesome/dist/components/input/input.js';
 
 /**
  * Modèle de l'étape 1 (Profil + Évaluation). Toutes les listes sont des chaînes
@@ -62,24 +54,6 @@ interface ProfileFormModel {
   jerk: string;
   squat: string;
   pull: string;
-}
-
-/** Modèle de l'étape 2 (Format + objectifs). */
-interface FormatFormModel {
-  weeks: string;
-  frequency: string;
-  duration: string;
-  startDate: string;
-  snatchGoal: number | null;
-  cjGoal: number | null;
-}
-
-/** Modèle des objectifs squat / tirage (préremplis depuis l'arraché et l'épaulé-jeté, modifiables). */
-interface GoalsFormModel {
-  frontSquatGoal: number | null;
-  backSquatGoal: number | null;
-  snatchPullGoal: number | null;
-  cjPullGoal: number | null;
 }
 
 /**
@@ -102,11 +76,10 @@ interface GoalsFormModel {
     LocalizedDatePipe,
     FormField,
     WaSelectControlDirective,
-    WaInputControlDirective,
-    WaNumberInputControlDirective,
     WaFieldErrorDirective,
     WizardDialogComponent,
-    WizardStepComponent
+    WizardStepComponent,
+    ProgrammeFormatFieldsComponent
   ],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -124,9 +97,6 @@ export class ProgrammeCreateDialogComponent {
   readonly close = output<void>();
 
   // --- Options (mêmes valeurs que EvalWizardSummaryComponent) ---
-  protected readonly weeksOptions = WEEKS_OPTIONS;
-  protected readonly frequencyOptions = FREQUENCY_OPTIONS;
-  protected readonly durationOptions = DURATION_OPTIONS;
   protected readonly strengthSpeedOptions: readonly StrengthSpeed[] = ['STRENGTH', 'MID', 'SPEED'];
   protected readonly techniqueOptions: readonly Technique[] = ['LOW', 'MID', 'HIGH'];
   protected readonly enduranceOptions: readonly Endurance[] = ['LOW', 'MID', 'HIGH'];
@@ -189,57 +159,8 @@ export class ProgrammeCreateDialogComponent {
     this.musculationOptions.filter((key) => (this.musculation() & MUSCULATION_FLAGS[key]) !== 0)
   );
 
-  // --- Étape 2 : format ---
-  protected readonly formatModel = signal<FormatFormModel>(this.emptyFormat());
-
-  protected readonly formatForm = form(this.formatModel, (path) => {
-    required(path.weeks, {message: 'programmes.create.errors.weeks'});
-    required(path.frequency, {message: 'programmes.create.errors.frequency'});
-    required(path.startDate, {message: 'programmes.create.errors.startDate'});
-    required(path.snatchGoal, {message: 'programmes.create.errors.snatchGoal'});
-    min(path.snatchGoal, 1, {message: 'programmes.create.errors.snatchGoalMin'});
-    required(path.cjGoal, {message: 'programmes.create.errors.cjGoal'});
-    min(path.cjGoal, 1, {message: 'programmes.create.errors.cjGoalMin'});
-  });
-
-  private readonly snatchGoalValue = computed<number | null>(() => this.formatModel().snatchGoal);
-  private readonly cjGoalValue = computed<number | null>(() => this.formatModel().cjGoal);
-
-  /**
-   * Objectifs squat / tirage : recalculés (écrasant toute saisie manuelle) quand l'arraché ou
-   * l'épaulé-jeté change, vidés si l'un des deux est vide ou invalide, modifiables par le coach.
-   * La source est composée de primitifs : semaines / fréquence / date ne déclenchent pas de recalcul.
-   */
-  protected readonly goalsModel = linkedSignal<{snatch: number | null; cj: number | null}, GoalsFormModel>({
-    source: () => ({snatch: this.snatchGoalValue(), cj: this.cjGoalValue()}),
-    computation: (src) => defaultSquatPullGoals(src.snatch, src.cj) ?? this.emptyGoals()
-  });
-
-  protected readonly goalsForm = form(this.goalsModel, (path) => {
-    required(path.frontSquatGoal, {message: 'programmes.create.errors.frontSquatGoal'});
-    min(path.frontSquatGoal, 1, {message: 'programmes.create.errors.frontSquatGoalMin'});
-    required(path.backSquatGoal, {message: 'programmes.create.errors.backSquatGoal'});
-    min(path.backSquatGoal, 1, {message: 'programmes.create.errors.backSquatGoalMin'});
-    required(path.snatchPullGoal, {message: 'programmes.create.errors.snatchPullGoal'});
-    min(path.snatchPullGoal, 1, {message: 'programmes.create.errors.snatchPullGoalMin'});
-    required(path.cjPullGoal, {message: 'programmes.create.errors.cjPullGoal'});
-    min(path.cjPullGoal, 1, {message: 'programmes.create.errors.cjPullGoalMin'});
-  });
-
-  /** Date de fin calculée en lecture seule : `startDate + weeks*7 - 1 jour`. */
-  protected readonly endDate = computed<string>(() => {
-    const {startDate, weeks} = this.formatModel();
-    if (!startDate || !weeks) {
-      return '';
-    }
-    const start = this.parseIsoDate(startDate);
-    if (!start) {
-      return '';
-    }
-    const end = new Date(start.getTime());
-    end.setDate(end.getDate() + Number(weeks) * 7 - 1);
-    return this.formatIsoDate(end);
-  });
+  // --- Étape 2 : format + objectifs (état partagé avec la modale « Modifier ») ---
+  protected readonly formatState = createProgrammeFormatState();
 
   // --- Divers ---
   private readonly notifications = inject(NotificationService);
@@ -262,8 +183,7 @@ export class ProgrammeCreateDialogComponent {
         this.loadingEvaluation.set(false);
         this.profileModel.set(this.emptyProfile());
         this.musculation.set(0);
-        this.formatModel.set(this.emptyFormat());
-        this.goalsModel.set(this.emptyGoals());
+        this.formatState.reset(null);
         this.currentStep.set(1);
         if (isOpen) {
           const active = document.activeElement;
@@ -361,15 +281,12 @@ export class ProgrammeCreateDialogComponent {
     if (this.loadingEvaluation()) {
       return;
     }
-    if (this.profileForm().invalid() || this.formatForm().invalid() || this.goalsForm().invalid()) {
+    if (this.profileForm().invalid() || !this.formatState.valid()) {
       this.profileForm().markAsTouched();
-      this.formatForm().markAsTouched();
-      this.goalsForm().markAsTouched();
+      this.formatState.markAllAsTouched();
       return;
     }
     const p = this.profileModel();
-    const f = this.formatModel();
-    const g = this.goalsModel();
     this.save.emit({
       athleteId: Number(p.athleteId),
       evaluationId: p.evaluationId ? Number(p.evaluationId) : null,
@@ -385,16 +302,7 @@ export class ProgrammeCreateDialogComponent {
         clean: p.clean || null,
         jerk: p.jerk || null
       },
-      weeks: Number(f.weeks),
-      frequency: Number(f.frequency),
-      duration: f.duration ? Number(f.duration) : null,
-      startDate: f.startDate,
-      snatchGoal: Number(f.snatchGoal),
-      cjGoal: Number(f.cjGoal),
-      frontSquatGoal: Number(g.frontSquatGoal),
-      backSquatGoal: Number(g.backSquatGoal),
-      snatchPullGoal: Number(g.snatchPullGoal),
-      cjPullGoal: Number(g.cjPullGoal)
+      ...this.formatState.toValue()
     });
   }
 
@@ -439,32 +347,5 @@ export class ProgrammeCreateDialogComponent {
       squat: '',
       pull: ''
     };
-  }
-
-  private emptyFormat(): FormatFormModel {
-    return {weeks: '', frequency: '', duration: '', startDate: '', snatchGoal: null, cjGoal: null};
-  }
-
-  private emptyGoals(): GoalsFormModel {
-    return {frontSquatGoal: null, backSquatGoal: null, snatchPullGoal: null, cjPullGoal: null};
-  }
-
-  /** Parse une date ISO `yyyy-MM-dd` en Date locale (évite le décalage UTC). */
-  private parseIsoDate(value: string): Date | null {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    if (!match) {
-      return null;
-    }
-    const [, year, month, day] = match;
-    const date = new Date(Number(year), Number(month) - 1, Number(day));
-    return Number.isNaN(date.getTime()) ? null : date;
-  }
-
-  /** Formate une Date locale en chaîne ISO `yyyy-MM-dd`. */
-  private formatIsoDate(date: Date): string {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
   }
 }

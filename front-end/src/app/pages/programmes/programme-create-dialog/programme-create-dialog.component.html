@@ -125,82 +125,8 @@
 		</app-wizard-step>
 
 		<!-- Étape 2 : Format + objectifs -->
-		<app-wizard-step [step]="2" [valid]="!formatForm().invalid() && !goalsForm().invalid() && !loadingEvaluation()" label="programmes.create.steps.format">
-			<section class="grid grid-cols-4 items-start gap-1 py-1">
-				<h3 class="col-span-4 font-medium mb-0">{{ 'programmes.create.blocks.format' | translate }}</h3>
-
-				<wa-select [formField]="formatForm.weeks"
-				           [attr.label]="'programmes.create.fields.weeks' | translate">
-					@for (value of weeksOptions; track value) {
-					<wa-option [attr.value]="value.toString()">{{ value }}</wa-option>
-					}
-				</wa-select>
-
-				<wa-select [formField]="formatForm.frequency"
-				           [attr.label]="'programmes.create.fields.frequency' | translate">
-					@for (value of frequencyOptions; track value) {
-					<wa-option [attr.value]="value.toString()">{{ value }}</wa-option>
-					}
-				</wa-select>
-
-				<wa-input type="date"
-				          [formField]="formatForm.startDate"
-				          [attr.label]="'programmes.create.fields.startDate' | translate"></wa-input>
-
-				<wa-input type="date"
-				          readonly
-				          [attr.value]="endDate()"
-				          [attr.label]="'programmes.create.fields.endDate' | translate"></wa-input>
-
-				<!-- Durée d'une séance (optionnelle, champ masqué conservé) -->
-				<wa-select [formField]="formatForm.duration"
-				           class="hidden"
-				           with-clear
-				           [attr.label]="'programmes.create.fields.duration' | translate">
-					@for (value of durationOptions; track value) {
-					<wa-option [attr.value]="value.toString()">{{ value }}</wa-option>
-					}
-				</wa-select>
-
-				<h3 class="col-span-4 font-medium m-0">{{ 'programmes.create.blocks.goals' | translate }}</h3>
-
-				<wa-input type="number"
-				          [formField]="formatForm.snatchGoal"
-				          [attr.label]="'programmes.create.fields.snatchGoal' | translate">
-					<span slot="end">kg</span>
-				</wa-input>
-
-				<wa-input type="number"
-									[formField]="goalsForm.snatchPullGoal"
-									[attr.label]="'programmes.create.fields.snatchPullGoal' | translate">
-					<span slot="end">kg</span>
-				</wa-input>
-
-				<wa-input type="number"
-				          [formField]="formatForm.cjGoal"
-				          [attr.label]="'programmes.create.fields.cjGoal' | translate">
-					<span slot="end">kg</span>
-				</wa-input>
-
-				<wa-input type="number"
-									[formField]="goalsForm.cjPullGoal"
-									[attr.label]="'programmes.create.fields.cjPullGoal' | translate">
-					<span slot="end">kg</span>
-				</wa-input>
-
-				<wa-input type="number"
-				          class="col-start-1"
-				          [formField]="goalsForm.frontSquatGoal"
-				          [attr.label]="'programmes.create.fields.frontSquatGoal' | translate">
-					<span slot="end">kg</span>
-				</wa-input>
-
-				<wa-input type="number"
-				          [formField]="goalsForm.backSquatGoal"
-				          [attr.label]="'programmes.create.fields.backSquatGoal' | translate">
-					<span slot="end">kg</span>
-				</wa-input>
-			</section>
+		<app-wizard-step [step]="2" [valid]="formatState.valid() && !loadingEvaluation()" label="programmes.create.steps.format">
+			<app-programme-format-fields [state]="formatState" />
 		</app-wizard-step>
 
 </app-wizard-dialog>

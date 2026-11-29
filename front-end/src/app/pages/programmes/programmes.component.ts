@@ -17,12 +17,13 @@ import {CellClickEvent, ColumnDef, GridFilter, SortState} from '../../models/dat
 import {ConfirmDialogComponent} from '../../components/confirm-dialog/confirm-dialog.component';
 import {WaSelectControlDirective} from '../../directives/wa-forms/wa-select-control.directive';
 import {LocalizedDatePipe} from '../../pipes/localized-date.pipe';
-import {ProgrammeCreateRequest, ProgrammeFilter, ProgrammeRow} from '../../models/programme.model';
+import {ProgrammeCreateRequest, ProgrammeFilter, ProgrammeRow, ProgrammeUpdateRequest} from '../../models/programme.model';
 import {ProgrammeService} from '../../services/programme.service';
 import {AthleteService} from '../../services/athlete.service';
 import {Athlete, AthleteFilter} from '../../models/athlete.model';
 import {ProgrammeCreateDialogComponent} from './programme-create-dialog/programme-create-dialog.component';
 import {ProgrammeDetailDialogComponent} from './programme-detail-dialog/programme-detail-dialog.component';
+import {ProgrammeEditDialogComponent} from './programme-edit-dialog/programme-edit-dialog.component';
 
 // Composants WebAwesome utilisés (enregistrement ciblé).
 import '@awesome.me/webawesome/dist/components/select/select.js';
@@ -45,7 +46,7 @@ import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 @Component({
 	selector: 'app-programmes',
 	standalone: true,
-	imports: [TranslatePipe, FormField, WaSelectControlDirective, DataGridComponent, ConfirmDialogComponent, LocalizedDatePipe, ProgrammeCreateDialogComponent, ProgrammeDetailDialogComponent],
+	imports: [TranslatePipe, FormField, WaSelectControlDirective, DataGridComponent, ConfirmDialogComponent, LocalizedDatePipe, ProgrammeCreateDialogComponent, ProgrammeDetailDialogComponent, ProgrammeEditDialogComponent],
 	schemas: [CUSTOM_ELEMENTS_SCHEMA],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	templateUrl: './programmes.component.html',
@@ -121,6 +122,11 @@ export class ProgrammesComponent {
 	protected readonly createOpen = signal(false);
 	protected readonly detailOpen = signal(false);
 	protected readonly selectedProgrammeId = signal<number | null>(null);
+
+	// --- Modification du format et des objectifs ---
+	protected readonly modifyOpen = signal(false);
+	protected readonly modifyProgrammeId = signal<number | null>(null);
+	protected readonly updating = signal(false);
 
 	// --- Confirmation de suppression ---
 	protected readonly confirmOpen = signal(false);
@@ -211,6 +217,34 @@ export class ProgrammesComponent {
 		this.detailOpen.set(true);
 	}
 
+	/** Ouvre la modale de modification du format et des objectifs. */
+	protected openModify(row: ProgrammeRow): void {
+		this.modifyProgrammeId.set(row.programmeId);
+		this.modifyOpen.set(true);
+	}
+
+	/**
+	 * Enregistre la modification du format/objectifs (le back régénère le programme) :
+	 * garde anti double soumission ; succès → fermeture, rechargement, toast ; échec → toast, modale conservée.
+	 */
+	protected async onUpdate(request: ProgrammeUpdateRequest): Promise<void> {
+		const id = this.modifyProgrammeId();
+		if (id === null || this.updating()) {
+			return;
+		}
+		this.updating.set(true);
+		try {
+			await this.programmeService.updateFormat(id, request);
+			this.modifyOpen.set(false);
+			this.programmesResource.reload();
+			this.showSuccess('programmes.success.update');
+		} catch {
+			this.showError('programmes.errors.update');
+		} finally {
+			this.updating.set(false);
+		}
+	}
+
 	/** Ouvre le détail lors d'un clic sur la cellule « athlète ». */
 	protected onCellClick(event: CellClickEvent<ProgrammeRow>): void {
 		if (event.column.key === 'athleteLastName') {
@@ -224,6 +258,8 @@ export class ProgrammesComponent {
 		const action = detail?.item?.getAttribute('value');
 		if (action === 'edit') {
 			this.openDetail(row);
+		} else if (action === 'modify') {
+			this.openModify(row);
 		} else if (action === 'refresh') {
 			this.askRefresh(row);
 		} else if (action === 'print') {

@@ -5,6 +5,7 @@ import com.example.backend.dto.ProgrammeCellUpdateRequest;
 import com.example.backend.dto.ProgrammeCreateRequest;
 import com.example.backend.dto.ProgrammeDetailResponse;
 import com.example.backend.dto.ProgrammeResponse;
+import com.example.backend.dto.ProgrammeUpdateRequest;
 import org.springframework.data.domain.Pageable;
 
 /** Opérations métier CRUD sur les programmes d'entraînement (la génération est déléguée au moteur dédié). */
@@ -43,6 +44,19 @@ public interface ProgrammeService {
      * </ul>
      */
     ProgrammeResponse refresh(Integer programmeId);
+
+    /**
+     * Modifie le format (semaines, fréquence, durée, date de début) et les 6 objectifs d'un programme,
+     * puis régénère son contenu (même mécanique que {@link #refresh}). Génération en mémoire avant
+     * toute mutation, transaction unique : toute erreur laisse le programme intact. Les modifications
+     * manuelles sont écrasées.
+     *
+     * <ul>
+     *   <li>Programme ou évaluation source introuvable → 404.</li>
+     *   <li>Valeurs hors domaine → 400.</li>
+     * </ul>
+     */
+    ProgrammeResponse updateFormat(Integer programmeId, ProgrammeUpdateRequest request);
 
     /** Suppression d'un programme et de tout son arbre (semaines + exercices planifiés) en cascade. */
     void delete(Integer programmeId);

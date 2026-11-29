@@ -8,6 +8,7 @@ import com.example.backend.dto.ProgrammeCreateRequest;
 import com.example.backend.dto.ProgrammeDetailResponse;
 import com.example.backend.dto.ProgrammeGenerationRequest;
 import com.example.backend.dto.ProgrammeResponse;
+import com.example.backend.dto.ProgrammeUpdateRequest;
 import com.example.backend.entities.Athlete;
 import com.example.backend.entities.EvalDetail;
 import com.example.backend.entities.EvalSummary;
@@ -118,17 +119,51 @@ public class ProgrammeServiceImpl implements ProgrammeService {
         validateDomain(request);
         EvalSummary evaluation = getEvaluationOrThrow(request.evaluationId());
 
-        // 1. Génération en mémoire AVANT toute mutation : une erreur ici laisse le programme intact.
+        // Génération en mémoire AVANT toute mutation : une erreur ici laisse le programme intact.
         GeneratedProgramme generation = generateFor(evaluation, request);
+
+        return replaceContent(programme, generation);
+    }
+
+    @Override
+    @Transactional
+    public ProgrammeResponse updateFormat(Integer programmeId, ProgrammeUpdateRequest request) {
+        Programme programme = getOrThrow(programmeId);
+        ProgrammeGenerationRequest generationRequest = request.toGenerationRequest(programme.getEvaluationId());
+        validateDomain(generationRequest);
+        EvalSummary evaluation = getEvaluationOrThrow(generationRequest.evaluationId());
+
+        // Génération en mémoire AVANT toute mutation de l'entité managée : une erreur ne laisse rien modifié.
+        GeneratedProgramme generation = generateFor(evaluation, generationRequest);
+
+        programme.setWeeks(request.weeks());
+        programme.setFrequency(request.frequency());
+        programme.setDuration(request.duration());
+        programme.setStartDate(request.startDate());
+        programme.setSnatchGoal(request.snatchGoal());
+        programme.setCjGoal(request.cjGoal());
+        programme.setFrontSquatGoal(request.frontSquatGoal());
+        programme.setBackSquatGoal(request.backSquatGoal());
+        programme.setSnatchPullGoal(request.snatchPullGoal());
+        programme.setCjPullGoal(request.cjPullGoal());
+
+        return replaceContent(programme, generation);
+    }
+
+    /**
+     * Remplace le contenu du programme managé par l'arbre généré (partagé par {@code refresh}
+     * et {@code updateFormat}) et recalcule la date de fin.
+     */
+    private ProgrammeResponse replaceContent(Programme programme, GeneratedProgramme generation) {
         Programme generated = generation.programme();
 
-        // 2. Purge de l'ancien contenu (orphanRemoval + cascade) puis flush explicite pour que
-        //    les DELETE partent avant les INSERT (unicité programme_id + week_number).
+        // Purge de l'ancien contenu (orphanRemoval + cascade) puis flush explicite pour que
+        // les DELETE partent avant les INSERT (unicité programme_id + week_number).
         programme.getProgrammeWeeks().clear();
         programmeRepository.flush();
 
-        // 3. Re-parentage des semaines générées sur le programme managé (le Programme généré
-        //    n'est jamais sauvegardé : pas de doublon).
+        // Re-parentage des semaines générées sur le programme managé (le Programme généré
+        // n'est jamais sauvegardé : pas de doublon).
         generated.getProgrammeWeeks().forEach(week -> week.setProgramme(programme));
         programme.getProgrammeWeeks().addAll(generated.getProgrammeWeeks());
         programme.setEndDate(generated.getEndDate());
