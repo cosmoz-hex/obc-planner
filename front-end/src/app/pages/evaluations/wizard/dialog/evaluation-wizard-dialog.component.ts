@@ -97,6 +97,8 @@ export class EvaluationWizardDialogComponent {
 
   /** Mode du wizard : création d'une nouvelle évaluation ou édition. */
   readonly mode = input<'create' | 'edit'>('create');
+  /** Requête de validation en cours (bouton « Valider » en chargement). */
+  readonly submitting = input<boolean>(false);
 
   /**
    * Évaluation à éditer (bilan + détail), fournie par le parent en mode édition.
@@ -181,6 +183,9 @@ export class EvaluationWizardDialogComponent {
    * DOM des étapes, qui suit l'ordre du wizard) en un {@link EvaluationRequest}.
    */
   protected onValidate(): void {
+    if (this.submitting()) {
+      return;
+    }
     const athlete = this.athleteStep();
     const athleteId = athlete.athleteId();
     if (athleteId == null) {

@@ -55,7 +55,8 @@
 		[sort]="sort()"
 		(pageSizeChange)="onPageSizeChange()"
 		(sortChange)="onSortChange($event)"
-		(cellClick)="onCellClick($event)">
+		[rowInteractive]="true"
+		(rowClick)="openEdit($event)">
 	</app-data-grid>
 </section>
 
@@ -117,6 +118,7 @@
 <app-protocole-form-dialog
 	[open]="dialogOpen()"
 	[mode]="dialogMode()"
+	[submitting]="saving()"
 	[protocoleRow]="selectedRow()"
 	(save)="onSave($event)"
 	(close)="closeDialog()">
@@ -128,6 +130,7 @@
 	titleKey="protocoles.delete.title"
 	messageKey="protocoles.delete.message"
 	confirmKey="common.actions.delete"
+	[loading]="deleting()"
 	(confirmed)="confirmDelete()"
 	(cancelled)="cancelDelete()">
 </app-confirm-dialog>

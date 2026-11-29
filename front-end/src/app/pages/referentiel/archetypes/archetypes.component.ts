@@ -13,11 +13,12 @@ import {form} from '@angular/forms/signals';
 import {FormField} from '@angular/forms/signals';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {DataGridComponent} from '../../../components/data-grid/data-grid.component';
-import {CellClickEvent, ColumnDef, GridFilter, SortState} from '../../../models/data-grid.model';
+import {ColumnDef, GridFilter, SortState} from '../../../models/data-grid.model';
 import {ArchetypeFormDialogComponent, ArchetypeFormMode} from './archetype-form-dialog/archetype-form-dialog.component';
 import {ConfirmDialogComponent} from '../../../components/confirm-dialog/confirm-dialog.component';
 import {WaSelectControlDirective} from '../../../directives/wa-forms/wa-select-control.directive';
 import {ArchetypeService} from '../../../services/archetype.service';
+import {NotificationService} from '../../../services/notification.service';
 import {
 	ARCHETYPES,
 	Archetype,
@@ -55,6 +56,7 @@ export class ArchetypesComponent {
 
 	private readonly archetypeService = inject(ArchetypeService);
 	private readonly translate = inject(TranslateService);
+	private readonly notifications = inject(NotificationService);
 
 	protected readonly archetypes = ARCHETYPES;
 	protected readonly strengthSpeeds = STRENGTH_SPEEDS;
@@ -127,7 +129,9 @@ export class ArchetypesComponent {
 	protected readonly rowToDelete = signal<RefArchetype | null>(null);
 
 	// --- Message d'erreur (aria-live) ---
-	protected readonly errorMessage = signal<string | null>(null);
+	/** Requêtes en cours (boutons de validation en chargement). */
+	protected readonly saving = signal(false);
+	protected readonly deleting = signal(false);
 
 	// Templates de cellule déclarés dans le HTML de la page.
 	private readonly strengthSpeedTpl = viewChild<TemplateRef<{ $implicit: RefArchetype }>>('strengthSpeedCell');
@@ -150,11 +154,11 @@ export class ArchetypesComponent {
 			return [];
 		}
 		return [
-			{key: 'archetype', headerLabel: 'archetypes.fields.archetype', cellClass: 'cursor-pointer', sortable: true, hideable: false, align: 'start', cellTemplate: archetype},
+			{key: 'archetype', headerLabel: 'archetypes.fields.archetype', sortable: true, hideable: false, align: 'start', cellTemplate: archetype},
 			{key: 'strengthSpeed', headerLabel: 'archetypes.fields.strengthSpeed', sortable: true, align: 'start', hideable: false, cellTemplate: strengthSpeed},
 			{key: 'technique', headerLabel: 'archetypes.fields.technique', sortable: true, align: 'start', hideable: false, cellTemplate: technique},
 			{key: 'endurance', headerLabel: 'archetypes.fields.endurance', sortable: true, align: 'start', hideable: false, cellTemplate: endurance},
-			{key: 'actions', headerLabel: 'archetypes.fields.actions', hideable: false, align: 'end', width: '80px', cellTemplate: actions}
+			{key: 'actions', headerLabel: 'archetypes.fields.actions', hideable: false, actions: true, align: 'end', width: '80px', cellTemplate: actions}
 		];
 	});
 
@@ -189,19 +193,15 @@ export class ArchetypesComponent {
 		this.dialogOpen.set(true);
 	}
 
-	/** Ouvre la fiche en modification lors d'un clic sur la cellule « archétype ». */
-	protected onCellClick(event: CellClickEvent<RefArchetype>): void {
-		if (event.column.key === 'archetype') {
-			this.openEdit(event.row);
-		}
-	}
-
 	protected closeDialog(): void {
 		this.dialogOpen.set(false);
 	}
 
 	protected async onSave(request: RefArchetypeRequest): Promise<void> {
-		this.errorMessage.set(null);
+		if (this.saving()) {
+			return;
+		}
+		this.saving.set(true);
 		try {
 			const current = this.selectedRow();
 			if (current) {
@@ -212,7 +212,9 @@ export class ArchetypesComponent {
 			this.dialogOpen.set(false);
 			this.archetypesResource.reload();
 		} catch (error) {
-			this.errorMessage.set(this.isConflict(error) ? 'archetypes.errors.duplicate' : 'archetypes.errors.save');
+			this.notifications.error(this.t(this.isConflict(error) ? 'archetypes.errors.duplicate' : 'archetypes.errors.save'));
+		} finally {
+			this.saving.set(false);
 		}
 	}
 
@@ -240,18 +242,19 @@ export class ArchetypesComponent {
 
 	protected async confirmDelete(): Promise<void> {
 		const row = this.rowToDelete();
-		this.confirmOpen.set(false);
-		if (!row) {
+		if (!row || this.deleting()) {
 			return;
 		}
-		this.errorMessage.set(null);
+		this.deleting.set(true);
 		try {
 			await this.archetypeService.delete(row.refArchetypeId);
+			this.confirmOpen.set(false);
+			this.rowToDelete.set(null);
 			this.archetypesResource.reload();
 		} catch {
-			this.errorMessage.set('archetypes.errors.delete');
+			this.notifications.error(this.t('archetypes.errors.delete'));
 		} finally {
-			this.rowToDelete.set(null);
+			this.deleting.set(false);
 		}
 	}
 

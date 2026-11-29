@@ -116,6 +116,10 @@ export class ProtocoleFormDialogComponent {
 	private readonly translate = inject(TranslateService);
 
 	readonly open = input<boolean>(false);
+
+	/** Requête de sauvegarde en cours : bouton en chargement, double soumission bloquée. */
+
+	readonly submitting = input<boolean>(false);
 	readonly mode = input<ProtocoleFormMode>('create');
 	readonly protocoleRow = input<ProtocoleRow | null>(null);
 
@@ -307,7 +311,7 @@ export class ProtocoleFormDialogComponent {
 	}
 
 	protected onSubmit(): void {
-		if (this.protocoleForm().invalid()) {
+		if (this.protocoleForm().invalid() || this.submitting()) {
 			this.protocoleForm().markAsTouched();
 			return;
 		}

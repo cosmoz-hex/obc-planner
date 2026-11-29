@@ -50,7 +50,8 @@
 				<wa-button
 					variant="brand"
 					type="button"
-					[disabled]="!allValid()"
+					[loading]="submitting()"
+					[disabled]="!allValid() || submitting()"
 					[attr.aria-describedby]="firstInvalid() ? uid + '-blocked' : null"
 					(click)="onValidate()">
 					{{ 'wizard.validate' | translate }}

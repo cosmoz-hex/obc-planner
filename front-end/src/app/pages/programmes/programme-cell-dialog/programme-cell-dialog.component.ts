@@ -86,6 +86,10 @@ export class ProgrammeCellDialogComponent {
   private readonly translate = inject(TranslateService);
 
   readonly open = input<boolean>(false);
+
+  /** Requête de sauvegarde en cours : bouton en chargement, double soumission bloquée. */
+
+  readonly submitting = input<boolean>(false);
   readonly cell = input<EditCellEvent | null>(null);
 
   /** Émis à la validation : payload de mise à jour en bloc de la cellule. */
@@ -169,7 +173,7 @@ export class ProgrammeCellDialogComponent {
   }
 
   protected onSubmit(): void {
-    if (this.cellForm().invalid()) {
+    if (this.cellForm().invalid() || this.submitting()) {
       this.cellForm().markAsTouched();
       return;
     }

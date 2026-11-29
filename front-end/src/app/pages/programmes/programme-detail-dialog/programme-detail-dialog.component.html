@@ -135,6 +135,7 @@
 <app-programme-cell-dialog
 	[open]="cellDialogOpen()"
 	[cell]="editingCell()"
+	[submitting]="cellSaving()"
 	(save)="onCellSave($event)"
 	(close)="cellDialogOpen.set(false)">
 </app-programme-cell-dialog>

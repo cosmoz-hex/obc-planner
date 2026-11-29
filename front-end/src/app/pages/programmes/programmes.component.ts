@@ -13,7 +13,7 @@ import {NotificationService} from '../../services/notification.service';
 import {form, FormField} from '@angular/forms/signals';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {DataGridComponent} from '../../components/data-grid/data-grid.component';
-import {CellClickEvent, ColumnDef, GridFilter, SortState} from '../../models/data-grid.model';
+import {ColumnDef, GridFilter, SortState} from '../../models/data-grid.model';
 import {ConfirmDialogComponent} from '../../components/confirm-dialog/confirm-dialog.component';
 import {WaSelectControlDirective} from '../../directives/wa-forms/wa-select-control.directive';
 import {LocalizedDatePipe} from '../../pipes/localized-date.pipe';
@@ -120,6 +120,7 @@ export class ProgrammesComponent {
 
 	// --- Popups (Lots 8 & 9, non implémentées ici) ---
 	protected readonly createOpen = signal(false);
+	protected readonly creating = signal(false);
 	protected readonly detailOpen = signal(false);
 	protected readonly selectedProgrammeId = signal<number | null>(null);
 
@@ -131,6 +132,7 @@ export class ProgrammesComponent {
 	// --- Confirmation de suppression ---
 	protected readonly confirmOpen = signal(false);
 	protected readonly rowToDelete = signal<ProgrammeRow | null>(null);
+	protected readonly deleting = signal(false);
 
 	// --- Toast d'erreur transitoire (learning.md 2026-10-17) ---
 	private readonly notifications = inject(NotificationService);
@@ -161,13 +163,13 @@ export class ProgrammesComponent {
 			return [];
 		}
 		return [
-			{key: 'athleteLastName', headerLabel: 'programmes.list.columns.athlete', cellClass: 'cursor-pointer', sortable: true, hideable: false, align: 'start', cellTemplate: athlete},
+			{key: 'athleteLastName', headerLabel: 'programmes.list.columns.athlete', sortable: true, hideable: false, align: 'start', cellTemplate: athlete},
 			{key: 'startDate', headerLabel: 'programmes.list.columns.startDate', sortable: true, align: 'start', hideable: false, cellTemplate: startDate},
 			{key: 'weeks', headerLabel: 'programmes.list.columns.weeks', sortable: true, align: 'center', cellTemplate: weeks},
 			{key: 'frequency', headerLabel: 'programmes.list.columns.frequency', sortable: true, align: 'center', cellTemplate: frequency},
 			{key: 'snatchGoal', headerLabel: 'programmes.list.columns.snatchGoal', sortable: true, align: 'center', cellTemplate: snatchGoal},
 			{key: 'cjGoal', headerLabel: 'programmes.list.columns.cjGoal', sortable: true, align: 'center', cellTemplate: cjGoal},
-			{key: 'actions', headerLabel: 'programmes.list.columns.actions', hideable: false, align: 'end', width: '80px', cellTemplate: actions}
+			{key: 'actions', headerLabel: 'programmes.list.columns.actions', hideable: false, actions: true, align: 'end', width: '80px', cellTemplate: actions}
 		];
 	});
 
@@ -202,12 +204,18 @@ export class ProgrammesComponent {
 	 * `wa-toast` d'erreur (popup conservée) en cas d'échec.
 	 */
 	protected async onCreate(request: ProgrammeCreateRequest): Promise<void> {
+		if (this.creating()) {
+			return;
+		}
+		this.creating.set(true);
 		try {
 			await this.programmeService.create(request);
 			this.createOpen.set(false);
 			this.programmesResource.reload();
 		} catch {
 			this.showError('programmes.errors.generate');
+		} finally {
+			this.creating.set(false);
 		}
 	}
 
@@ -242,13 +250,6 @@ export class ProgrammesComponent {
 			this.showError('programmes.errors.update');
 		} finally {
 			this.updating.set(false);
-		}
-	}
-
-	/** Ouvre le détail lors d'un clic sur la cellule « athlète ». */
-	protected onCellClick(event: CellClickEvent<ProgrammeRow>): void {
-		if (event.column.key === 'athleteLastName') {
-			this.openDetail(event.row);
 		}
 	}
 
@@ -291,20 +292,20 @@ export class ProgrammesComponent {
 
 	protected async confirmRefresh(): Promise<void> {
 		const row = this.rowToRefresh();
-		this.confirmRefreshOpen.set(false);
 		if (!row || this.refreshing()) {
 			return;
 		}
 		this.refreshing.set(true);
 		try {
 			await this.programmeService.refresh(row.programmeId);
+			this.confirmRefreshOpen.set(false);
+			this.rowToRefresh.set(null);
 			this.programmesResource.reload();
 			this.showSuccess('programmes.success.refresh');
 		} catch {
 			this.showError('programmes.errors.refresh');
 		} finally {
 			this.refreshing.set(false);
-			this.rowToRefresh.set(null);
 		}
 	}
 
@@ -321,17 +322,19 @@ export class ProgrammesComponent {
 
 	protected async confirmDelete(): Promise<void> {
 		const row = this.rowToDelete();
-		this.confirmOpen.set(false);
-		if (!row) {
+		if (!row || this.deleting()) {
 			return;
 		}
+		this.deleting.set(true);
 		try {
 			await this.programmeService.remove(row.programmeId);
+			this.confirmOpen.set(false);
+			this.rowToDelete.set(null);
 			this.programmesResource.reload();
 		} catch {
 			this.showError('programmes.errors.delete');
 		} finally {
-			this.rowToDelete.set(null);
+			this.deleting.set(false);
 		}
 	}
 

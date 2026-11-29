@@ -20,7 +20,8 @@
 		[sort]="sort()"
 		(pageSizeChange)="onPageSizeChange()"
 		(sortChange)="onSortChange($event)"
-		(cellClick)="onCellClick($event)">
+		[rowInteractive]="true"
+		(rowClick)="onRowClick($event)">
 	</app-data-grid>
 </section>
 
@@ -29,6 +30,7 @@
 	[open]="wizardOpen()"
 	[mode]="wizardMode()"
 	[evaluation]="editingEvaluation()"
+	[submitting]="saving()"
 	(close)="closeWizard()"
 	(validated)="onWizardValidated($event)">
 </app-evaluation-wizard-dialog>
@@ -104,6 +106,7 @@
 	titleKey="evaluations.delete.title"
 	messageKey="evaluations.delete.message"
 	confirmKey="common.actions.delete"
+	[loading]="deleting()"
 	(confirmed)="confirmDelete()"
 	(cancelled)="cancelDelete()">
 </app-confirm-dialog>

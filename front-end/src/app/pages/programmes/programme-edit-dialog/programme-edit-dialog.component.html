@@ -20,6 +20,7 @@
 
 		<wa-button variant="brand"
 		           type="button"
+		           [loading]="submitting()"
 		           [attr.disabled]="(!state.valid() || loading() || submitting()) ? true : null"
 		           (click)="onSubmit()">
 			{{ 'wizard.validate' | translate }}

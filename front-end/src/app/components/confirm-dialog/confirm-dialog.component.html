@@ -8,7 +8,10 @@
 		<wa-button appearance="plain" type="button" (click)="onCancel()">
 			{{ 'common.actions.cancel' | translate }}
 		</wa-button>
-		<wa-button [attr.variant]="confirmVariant()" type="button" (click)="onConfirm()">
+		<wa-button [attr.variant]="confirmVariant()" type="button"
+		           [loading]="loading()"
+		           [disabled]="loading()"
+		           (click)="onConfirm()">
 			{{ confirmKey() | translate }}
 		</wa-button>
 	</div>

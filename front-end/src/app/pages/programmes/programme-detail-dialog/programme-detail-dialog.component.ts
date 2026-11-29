@@ -263,17 +263,23 @@ export class ProgrammeDetailDialogComponent {
    * met à jour le détail avec la réponse (en conservant la semaine sélectionnée) et
    * ferme la popup. En cas d'échec : toast d'erreur, popup conservée.
    */
+  /** Sauvegarde de la case en cours (bouton de la popup en chargement). */
+  protected readonly cellSaving = signal(false);
+
   protected async onCellSave(request: ProgrammeCellUpdateRequest): Promise<void> {
     const id = this.programmeId();
-    if (id === null) {
+    if (id === null || this.cellSaving()) {
       return;
     }
+    this.cellSaving.set(true);
     try {
       const detail = await this.programmeService.updateCell(id, request);
-      this.detail.set(detail);
       this.cellDialogOpen.set(false);
+      this.detail.set(detail);
     } catch {
       this.showError('programmes.cell.errors.save');
+    } finally {
+      this.cellSaving.set(false);
     }
   }
 

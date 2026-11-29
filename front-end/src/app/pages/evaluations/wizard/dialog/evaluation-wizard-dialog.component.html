@@ -1,5 +1,6 @@
 <app-wizard-dialog
   [open]="open()"
+  [submitting]="submitting()"
   [titleKey]="mode() === 'edit' ? 'evaluations.wizard.titleEdit' : 'evaluations.wizard.title'"
   (validate)="onValidate()"
   (close)="onDialogHide()">

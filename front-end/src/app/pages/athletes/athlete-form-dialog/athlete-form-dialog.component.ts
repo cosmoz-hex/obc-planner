@@ -73,6 +73,10 @@ export class AthleteFormDialogComponent {
   private readonly translate = inject(TranslateService);
 
   readonly open = input<boolean>(false);
+
+  /** Requête de sauvegarde en cours : bouton en chargement, double soumission bloquée. */
+
+  readonly submitting = input<boolean>(false);
   readonly mode = input<AthleteFormMode>('create');
   readonly athlete = input<Athlete | null>(null);
 
@@ -144,7 +148,7 @@ export class AthleteFormDialogComponent {
   }
 
   protected onSubmit(): void {
-    if (this.athleteForm().invalid()) {
+    if (this.athleteForm().invalid() || this.submitting()) {
       this.athleteForm().markAsTouched();
       return;
     }

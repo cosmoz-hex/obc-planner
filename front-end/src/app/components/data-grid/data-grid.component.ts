@@ -210,15 +210,21 @@ export class DataGridComponent<T> {
     this.visibleKeys.set([...new Set([...alwaysVisible, ...selected])]);
   }
 
-  protected onRowClick(row: T): void {
-    if (this.rowInteractive()) {
+  /** Clic sur la ligne : ignoré s'il provient d'une colonne d'actions (`ColumnDef.actions`). */
+  protected onRowClick(row: T, event: MouseEvent): void {
+    if (this.rowInteractive() && !this.isFromActionsCell(event)) {
       this.rowClick.emit(row);
     }
   }
 
+  private isFromActionsCell(event: Event): boolean {
+    return event.target instanceof Element && event.target.closest('[data-grid-actions]') !== null;
+  }
+
   /** Active la ligne au clavier (Enter/Espace) si elle est interactive. */
   protected onRowKeydown(row: T, event: KeyboardEvent): void {
-    if (!this.rowInteractive()) {
+    // Seule la ligne focalisée elle-même est activée : les contrôles imbriqués gardent leur clavier.
+    if (!this.rowInteractive() || event.target !== event.currentTarget) {
       return;
     }
     if (event.key === 'Enter' || event.key === ' ') {
@@ -228,6 +234,9 @@ export class DataGridComponent<T> {
   }
 
   protected onCellClick(row: T, column: ColumnDef<T>): void {
+    if (column.actions) {
+      return;
+    }
     this.cellClick.emit({row, column});
   }
 

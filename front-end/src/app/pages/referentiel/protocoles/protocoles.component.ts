@@ -13,7 +13,7 @@ import {NotificationService} from '../../../services/notification.service';
 import {form, FormField} from '@angular/forms/signals';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {DataGridComponent} from '../../../components/data-grid/data-grid.component';
-import {CellClickEvent, ColumnDef, GridFilter, SortState} from '../../../models/data-grid.model';
+import {ColumnDef, GridFilter, SortState} from '../../../models/data-grid.model';
 import {ConfirmDialogComponent} from '../../../components/confirm-dialog/confirm-dialog.component';
 import {WaSelectControlDirective} from '../../../directives/wa-forms/wa-select-control.directive';
 import {ProtocoleFormDialogComponent, ProtocoleSaveEvent} from './protocole-form-dialog/protocole-form-dialog.component';
@@ -220,14 +220,14 @@ export class ProtocolesComponent {
 			return [];
 		}
 		return [
-			{key: 'exerciceType', headerLabel: 'protocoles.columns.movement', cellClass: 'cursor-pointer', sortable: true, hideable: false, align: 'start', cellTemplate: movement},
+			{key: 'exerciceType', headerLabel: 'protocoles.columns.movement', sortable: true, hideable: false, align: 'start', cellTemplate: movement},
 			{key: 'weekType', headerLabel: 'protocoles.columns.weekType', sortable: true, align: 'start', hideable: false, cellTemplate: weekType},
 			{key: 'goal', headerLabel: 'protocoles.columns.goal', sortable: true, align: 'start', hideable: false, cellTemplate: goal},
 			{key: 'trainingOrder', headerLabel: 'protocoles.columns.trainingOrder', sortable: true, align: 'center', width: '110px', cellTemplate: trainingOrder},
 			{key: 'exerciceName', headerLabel: 'protocoles.columns.exercice', sortable: true, align: 'start', hideable: false, cellTemplate: exercice},
 			{key: 'archetype', headerLabel: 'protocoles.columns.archetype', align: 'start', hideable: false, cellTemplate: archetype},
 			{key: 'sets', headerLabel: 'protocoles.columns.sets', align: 'start', hideable: false, cellTemplate: sets},
-			{key: 'actions', headerLabel: 'protocoles.columns.actions', hideable: false, align: 'end', width: '80px', cellTemplate: actions}
+			{key: 'actions', headerLabel: 'protocoles.columns.actions', hideable: false, actions: true, align: 'end', width: '80px', cellTemplate: actions}
 		];
 	});
 
@@ -271,12 +271,9 @@ export class ProtocolesComponent {
 		this.dialogOpen.set(true);
 	}
 
-	/** Ouvre la fiche en modification lors d'un clic sur la cellule « mouvement ». */
-	protected onCellClick(event: CellClickEvent<ProtocoleRow>): void {
-		if (event.column.key === 'exerciceType') {
-			this.openEdit(event.row);
-		}
-	}
+	/** Requêtes en cours (boutons de validation en chargement). */
+	protected readonly saving = signal(false);
+	protected readonly deleting = signal(false);
 
 	protected closeDialog(): void {
 		this.dialogOpen.set(false);
@@ -294,6 +291,10 @@ export class ProtocolesComponent {
 	 * échec → toast d'erreur transitoire, modale conservée (US5/US6).
 	 */
 	protected async onSave(event: ProtocoleSaveEvent): Promise<void> {
+		if (this.saving()) {
+			return;
+		}
+		this.saving.set(true);
 		try {
 			if (this.dialogMode() === 'edit' && event.refExerciceId != null) {
 				await this.protocoleService.update(event.refExerciceId, event.request);
@@ -303,6 +304,8 @@ export class ProtocolesComponent {
 			this.onSaved();
 		} catch {
 			this.showError('protocoles.errors.save');
+		} finally {
+			this.saving.set(false);
 		}
 	}
 
@@ -330,19 +333,21 @@ export class ProtocolesComponent {
 
 	protected async confirmDelete(): Promise<void> {
 		const row = this.rowToDelete();
-		this.confirmOpen.set(false);
-		if (!row) {
+		if (!row || this.deleting()) {
 			return;
 		}
+		this.deleting.set(true);
 		try {
 			// Suppression ciblée des séries de l'archétype de la ligne : si l'exercice
 			// n'a plus aucune série, le backend supprime l'exercice (US7).
 			await this.protocoleService.deleteArchetypeSets(row.exercice.refExerciceId, row.archetype);
+			this.confirmOpen.set(false);
+			this.rowToDelete.set(null);
 			this.protocolesResource.reload();
 		} catch {
 			this.showError('protocoles.errors.delete');
 		} finally {
-			this.rowToDelete.set(null);
+			this.deleting.set(false);
 		}
 	}
 

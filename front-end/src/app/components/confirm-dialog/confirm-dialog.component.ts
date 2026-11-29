@@ -29,11 +29,16 @@ export class ConfirmDialogComponent {
   readonly confirmKey = input<string>('common.actions.confirm');
   /** Variante du bouton de confirmation (ex. 'danger'). */
   readonly confirmVariant = input<string>('danger');
+  /** Requête de confirmation en cours : bouton en chargement et désactivé (anti double clic). */
+  readonly loading = input<boolean>(false);
 
   readonly confirmed = output<void>();
   readonly cancelled = output<void>();
 
   protected onConfirm(): void {
+    if (this.loading()) {
+      return;
+    }
     this.confirmed.emit();
   }
 

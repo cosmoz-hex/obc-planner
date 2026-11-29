@@ -39,7 +39,7 @@
 				{{ 'common.actions.cancel' | translate }}
 			</wa-button>
 
-			<wa-button variant="brand" type="submit" [attr.disabled]="athleteForm().invalid() ? true : null">
+			<wa-button variant="brand" type="submit" [attr.disabled]="(athleteForm().invalid() || submitting()) ? true : null" [loading]="submitting()">
 				{{ 'common.actions.save' | translate }}
 			</wa-button>
 		</div>

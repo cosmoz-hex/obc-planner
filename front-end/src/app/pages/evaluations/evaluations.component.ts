@@ -11,7 +11,7 @@ import {
 import {NotificationService} from '../../services/notification.service';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {DataGridComponent} from '../../components/data-grid/data-grid.component';
-import {ColumnDef, CellClickEvent, GridFilter, SortState} from '../../models/data-grid.model';
+import {ColumnDef, GridFilter, SortState} from '../../models/data-grid.model';
 import {EvaluationService} from '../../services/evaluation.service';
 import {LocalizedDatePipe} from '../../pipes/localized-date.pipe';
 import {EvaluationWizardDialogComponent} from './wizard/dialog/evaluation-wizard-dialog.component';
@@ -104,7 +104,6 @@ export class EvaluationsComponent {
         headerLabel: 'evaluations.fields.name',
         sortable: true,
         hideable: false,
-        cellClass: 'cursor-pointer',
         formatter: (e) => `${e.firstName} ${e.lastName}`
       },
       {
@@ -121,7 +120,7 @@ export class EvaluationsComponent {
       {key: 'technique', headerLabel: 'evaluations.fields.technique', sortable: true, align: 'center', cellTemplate: technique},
       {key: 'endurance', headerLabel: 'evaluations.fields.endurance', sortable: true, align: 'center', cellTemplate: endurance},
       {key: 'psycho', headerLabel: 'evaluations.fields.psycho', align: 'center', cellTemplate: psycho},
-      {key: 'actions', headerLabel: 'evaluations.fields.actions', hideable: false, align: 'end', width: '5%', cellTemplate: actions}
+      {key: 'actions', headerLabel: 'evaluations.fields.actions', hideable: false, actions: true, align: 'end', width: '5%', cellTemplate: actions}
     ];
   });
 
@@ -160,27 +159,39 @@ export class EvaluationsComponent {
     }
   }
 
-  /** Clic sur la cellule « nom & prénom » → édition de l'évaluation. */
-  protected onCellClick(event: CellClickEvent<Evaluation>): void {
-    if (event.column.key === 'lastName') {
-      void this.openEdit(event.row);
-    }
+  /** Clic sur une ligne (hors colonne d'actions) → édition de l'évaluation. */
+  protected onRowClick(evaluation: Evaluation): void {
+    void this.openEdit(evaluation);
   }
 
   protected closeWizard(): void {
     this.wizardOpen.set(false);
   }
 
+  /** Requête de sauvegarde du wizard en cours (bouton « Valider » en chargement). */
+  protected readonly saving = signal(false);
+  protected readonly deleting = signal(false);
+
+  /** Succès : fermeture du wizard puis rechargement de la liste ; échec : toast, wizard conservé. */
   protected async onWizardValidated(request: EvaluationRequest): Promise<void> {
-    const editing = this.editingEvaluation();
-    if (editing) {
-      await this.evaluationService.update(editing.evaluationId, request);
-    } else {
-      await this.evaluationService.create(request);
+    if (this.saving()) {
+      return;
     }
-    this.wizardOpen.set(false);
-    // Rafraîchit la liste pour refléter l'ajout ou la modification.
-    this.evaluationsResource.reload();
+    this.saving.set(true);
+    try {
+      const editing = this.editingEvaluation();
+      if (editing) {
+        await this.evaluationService.update(editing.evaluationId, request);
+      } else {
+        await this.evaluationService.create(request);
+      }
+      this.wizardOpen.set(false);
+      this.evaluationsResource.reload();
+    } catch {
+      this.notifications.error(this.t('evaluations.errors.save'));
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   // --- Suppression ---
@@ -210,18 +221,20 @@ export class EvaluationsComponent {
 
   protected async confirmDelete(): Promise<void> {
     const evaluation = this.evaluationToDelete();
-    this.confirmOpen.set(false);
-    if (!evaluation) {
+    if (!evaluation || this.deleting()) {
       return;
     }
+    this.deleting.set(true);
     try {
       await this.evaluationService.delete(evaluation.evaluationId);
+      this.confirmOpen.set(false);
+      this.evaluationToDelete.set(null);
       this.evaluationsResource.reload();
     } catch {
       // Notification non bloquante, fermable et auto-dismiss (5 s par défaut).
       this.notifications.error(this.t('evaluations.errors.delete'));
     } finally {
-      this.evaluationToDelete.set(null);
+      this.deleting.set(false);
     }
   }
 }

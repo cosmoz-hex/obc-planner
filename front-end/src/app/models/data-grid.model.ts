@@ -37,6 +37,11 @@ export interface ColumnDef<T = unknown> {
   readonly cellClass?: string | readonly string[] | ((row: T) => string | readonly string[]);
   /** Classe(s) CSS appliquée(s) à l'en-tête de la colonne. */
   readonly headerClass?: string | readonly string[];
+  /**
+   * Colonne d'actions (menu, boutons, cases à cocher) : un clic dessus
+   * n'ouvre pas l'action de ligne (`rowClick`) et n'émet pas `cellClick`.
+   */
+  readonly actions?: boolean;
   /** Accès à la valeur brute de la cellule (défaut : row[key]). */
   readonly value?: (row: T) => unknown;
   /** Formatage texte de la valeur (ignoré si un cellTemplate est fourni). */

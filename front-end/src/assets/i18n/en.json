@@ -889,7 +889,8 @@
     },
     "errors": {
       "delete": "Deletion failed. Please try again.",
-      "load": "Failed to load the evaluation. Please try again."
+      "load": "Failed to load the evaluation. Please try again.",
+      "save": "Failed to save the evaluation. Please try again."
     }
   },
   "pages": {

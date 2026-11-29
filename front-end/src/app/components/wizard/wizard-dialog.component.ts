@@ -51,6 +51,9 @@ export class WizardDialogComponent implements WizardHost {
   /** Ouverture pilotée par le parent. */
   readonly open = input<boolean>(false);
 
+  /** Requête de validation en cours : bouton « Valider » en chargement et désactivé. */
+  readonly submitting = input<boolean>(false);
+
   /** Clé i18n du titre de la modale. */
   readonly titleKey = input.required<string>();
 
@@ -159,7 +162,7 @@ export class WizardDialogComponent implements WizardHost {
   }
 
   protected onValidate(): void {
-    if (this.isLast() && this.allValid()) {
+    if (this.isLast() && this.allValid() && !this.submitting()) {
       this.validate.emit();
     }
   }

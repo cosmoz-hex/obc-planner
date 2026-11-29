@@ -12,11 +12,12 @@ import {
 import {FormField, form} from '@angular/forms/signals';
 import {TranslatePipe, TranslateService} from '@ngx-translate/core';
 import {DataGridComponent} from '../../components/data-grid/data-grid.component';
-import {CellClickEvent, ColumnDef, GridFilter, SortState} from '../../models/data-grid.model';
+import {ColumnDef, GridFilter, SortState} from '../../models/data-grid.model';
 import {AthleteFormDialogComponent, AthleteFormMode} from './athlete-form-dialog/athlete-form-dialog.component';
 import {ConfirmDialogComponent} from '../../components/confirm-dialog/confirm-dialog.component';
 import {WaSelectControlDirective} from '../../directives/wa-forms/wa-select-control.directive';
 import {AthleteService} from '../../services/athlete.service';
+import {NotificationService} from '../../services/notification.service';
 import {LocalizedDatePipe} from '../../pipes/localized-date.pipe';
 import {AGE_CATEGORIES, AgeCategorie, Athlete, AthleteFilter, AthleteRequest, Sexe, SEXES} from '../../models/athlete.model';
 
@@ -29,7 +30,6 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
-import '@awesome.me/webawesome/dist/components/callout/callout.js';
 
 @Component({
   selector: 'app-athletes',
@@ -45,6 +45,7 @@ export class AthletesComponent {
 
   private readonly athleteService = inject(AthleteService);
   private readonly translate = inject(TranslateService);
+  private readonly notifications = inject(NotificationService);
   private readonly localizedDatePipe = inject(LocalizedDatePipe);
 
   protected readonly sexes = SEXES;
@@ -107,8 +108,9 @@ export class AthletesComponent {
   protected readonly confirmOpen = signal(false);
   protected readonly athleteToDelete = signal<Athlete | null>(null);
 
-  // --- Message d'erreur (aria-live) ---
-  protected readonly errorMessage = signal<string | null>(null);
+  // --- Requêtes en cours (boutons de validation en chargement) ---
+  protected readonly saving = signal(false);
+  protected readonly deleting = signal(false);
 
   // Templates de cellule déclarés dans le HTML de la page.
   private readonly sexeTpl = viewChild<TemplateRef<{ $implicit: Athlete }>>('sexeCell');
@@ -131,7 +133,7 @@ export class AthletesComponent {
       return [];
     }
     return [
-      {key: 'lastName', headerLabel: 'athletes.fields.name', sortable: true, hideable: false, cellClass: 'cursor-pointer', formatter: (a) => `${a.firstName} ${a.lastName}`},
+      {key: 'lastName', headerLabel: 'athletes.fields.name', sortable: true, hideable: false, formatter: (a) => `${a.firstName} ${a.lastName}`},
       {key: 'sexe', headerLabel: 'athletes.fields.sexe', sortable: true, align: 'center', width: '15%', cellTemplate: sexe},
       {key: 'ageCategorie', headerLabel: 'athletes.fields.ageCategorie', sortable: true, align: 'center', width: '15%', cellTemplate: age},
       {key: 'compLevel', headerLabel: 'athletes.fields.compLevel', sortable: true, align: 'center', width: '15%', cellTemplate: level},
@@ -144,7 +146,7 @@ export class AthletesComponent {
           ? (this.localizedDatePipe.transform(a.lastEvaluationDate, 'mediumDate') ?? '—')
           : '—'
       },
-      {key: 'actions', headerLabel: 'athletes.fields.actions',hideable: false,  align: 'end', width: '5%', cellTemplate: actions}
+      {key: 'actions', headerLabel: 'athletes.fields.actions', hideable: false, actions: true, align: 'end', width: '5%', cellTemplate: actions}
     ];
   });
 
@@ -180,19 +182,16 @@ export class AthletesComponent {
     this.dialogOpen.set(true);
   }
 
-  /** Ouvre la fiche en modification lors d'un clic sur la cellule « nom & prénom ». */
-  protected onCellClick(event: CellClickEvent<Athlete>): void {
-    if (event.column.key === 'lastName') {
-      this.openEdit(event.row);
-    }
-  }
-
   protected closeDialog(): void {
     this.dialogOpen.set(false);
   }
 
+  /** Succès : fermeture de la modale puis rechargement ; échec : toast, modale conservée. */
   protected async onSave(request: AthleteRequest): Promise<void> {
-    this.errorMessage.set(null);
+    if (this.saving()) {
+      return;
+    }
+    this.saving.set(true);
     try {
       const current = this.selectedAthlete();
       if (current) {
@@ -203,7 +202,9 @@ export class AthletesComponent {
       this.dialogOpen.set(false);
       this.athletesResource.reload();
     } catch {
-      this.errorMessage.set('athletes.errors.save');
+      this.notifications.error(this.t('athletes.errors.save'));
+    } finally {
+      this.saving.set(false);
     }
   }
 
@@ -229,18 +230,19 @@ export class AthletesComponent {
 
   protected async confirmDelete(): Promise<void> {
     const athlete = this.athleteToDelete();
-    this.confirmOpen.set(false);
-    if (!athlete) {
+    if (!athlete || this.deleting()) {
       return;
     }
-    this.errorMessage.set(null);
+    this.deleting.set(true);
     try {
       await this.athleteService.delete(athlete.athleteId);
+      this.confirmOpen.set(false);
+      this.athleteToDelete.set(null);
       this.athletesResource.reload();
     } catch {
-      this.errorMessage.set('athletes.errors.delete');
+      this.notifications.error(this.t('athletes.errors.delete'));
     } finally {
-      this.athleteToDelete.set(null);
+      this.deleting.set(false);
     }
   }
 }

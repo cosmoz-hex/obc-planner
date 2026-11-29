@@ -92,6 +92,8 @@ export class ProgrammeCreateDialogComponent {
   private readonly evaluationService = inject(EvaluationService);
 
   readonly open = input<boolean>(false);
+  /** Requête de génération en cours (bouton « Valider » en chargement). */
+  readonly submitting = input<boolean>(false);
 
   readonly save = output<ProgrammeCreateRequest>();
   readonly close = output<void>();
@@ -278,7 +280,7 @@ export class ProgrammeCreateDialogComponent {
   }
 
   protected onSubmit(): void {
-    if (this.loadingEvaluation()) {
+    if (this.loadingEvaluation() || this.submitting()) {
       return;
     }
     if (this.profileForm().invalid() || !this.formatState.valid()) {

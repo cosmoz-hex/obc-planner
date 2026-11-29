@@ -889,7 +889,8 @@
     },
     "errors": {
       "delete": "La suppression a échoué. Veuillez réessayer.",
-      "load": "Le chargement de l'évaluation a échoué. Veuillez réessayer."
+      "load": "Le chargement de l'évaluation a échoué. Veuillez réessayer.",
+      "save": "L'enregistrement de l'évaluation a échoué. Veuillez réessayer."
     }
   },
   "pages": {

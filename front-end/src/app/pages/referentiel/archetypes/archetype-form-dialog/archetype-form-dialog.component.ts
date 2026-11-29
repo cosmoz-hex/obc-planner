@@ -68,6 +68,10 @@ export class ArchetypeFormDialogComponent {
   private readonly translate = inject(TranslateService);
 
   readonly open = input<boolean>(false);
+
+  /** Requête de sauvegarde en cours : bouton en chargement, double soumission bloquée. */
+
+  readonly submitting = input<boolean>(false);
   readonly mode = input<ArchetypeFormMode>('create');
   readonly archetypeRow = input<RefArchetype | null>(null);
 
@@ -109,7 +113,7 @@ export class ArchetypeFormDialogComponent {
   }
 
   protected onSubmit(): void {
-    if (this.archetypeForm().invalid()) {
+    if (this.archetypeForm().invalid() || this.submitting()) {
       this.archetypeForm().markAsTouched();
       return;
     }
